@@ -1,0 +1,1236 @@
+/**
+ * twin-app.js
+ * Orquestador principal de la Práctica 5.4: Gemelo Digital 3D (Three.js PBR) + Controlador de 4 Modalidades.
+ *
+ * Reutiliza sin duplicar contratos:
+ * - ../assets/js/config.js
+ * - ../assets/js/auth.js
+ * - ../assets/js/api.js
+ * - ../assets/js/ws.js
+ *
+ * Seguridad:
+ * - Uso exclusivo de textContent / DOM API (CERO innerHTML).
+ * - Enmascaramiento obligatorio de ?token=*** en cualquier registro o etiqueta.
+ * - Modo DEMO predeterminado (0 peticiones REST de movimiento); REAL inicia DESARMADO.
+ */
+
+import { CONFIG } from '../assets/js/config.js';
+import { auth } from '../assets/js/auth.js';
+import { api } from '../assets/js/api.js';
+import { wsService } from '../assets/js/ws.js';
+
+import { createTwinMotionEngine, DEFAULT_CALIBRATION, MOD_GRUA_12F_CATALOG } from './twin-motion.js';
+import { createTwinSync, maskUrlToken, SYNC_STAGES, TWIN_MODES } from './twin-sync.js';
+import { createModalityController, MODALITIES } from './modality-controller.js';
+import { createTwinViewer } from './twin-model.js';
+
+import { createCameraManager } from './cv/camera.js';
+import { createHandTracker } from './cv/hand-tracker.js';
+import { createNeutralCalibration as createCvCalibration, evaluateGestures } from './cv/gesture-engine.js';
+
+import { createSensorManager } from './sensors/sensor-manager.js';
+import {
+  createInitialOrientationState,
+  createNeutralCalibration as createSensorCalibration,
+  evaluateOrientation,
+} from './sensors/orientation-engine.js';
+import { createInitialShakeState, evaluateShake } from './sensors/shake-engine.js';
+
+import { AudioCaptureManager } from './voice/audio-manager.js';
+import { VoiceAIClient } from './voice/ai-client.js';
+
+const MEDIAPIPE_PINNED_CONFIG = Object.freeze({
+  defaultMirrorView: true,
+  defaultSwapMpHandedness: false,
+  defaultMaxFps: 24,
+  mediapipe: Object.freeze({
+    version: '0.10.14',
+    bundleUrl: 'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/vision_bundle.mjs',
+    wasmBaseUrl: 'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/wasm',
+    handLandmarkerModelUrl:
+      'https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task',
+    numHands: 2,
+    minHandDetectionConfidence: 0.55,
+    minHandPresenceConfidence: 0.55,
+    minTrackingConfidence: 0.55,
+  }),
+});
+
+const MODALITY_LABELS = Object.freeze({
+  joystick: 'Joystick (4.1)',
+  vision: 'Visión (5.1)',
+  sensors: 'Sensores (5.2)',
+  voice: 'Voz IA (5.3)',
+});
+
+function formatTimeStamp() {
+  const d = new Date();
+  const hh = String(d.getHours()).padStart(2, '0');
+  const mm = String(d.getMinutes()).padStart(2, '0');
+  const ss = String(d.getSeconds()).padStart(2, '0');
+  const ms = String(d.getMilliseconds()).padStart(3, '0');
+  return `${hh}:${mm}:${ss}.${ms}`;
+}
+
+/**
+ * Fallback local determinista para probar flujo de confirmación de Voz IA en modo DEMO sin sesión JWT.
+ */
+function interpretLocalDemoPhrase(text) {
+  const clean = String(text || '').trim().toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+  const started = performance.now();
+  const patterns = [
+    { re: /\b(deten|detener|detente|alto|para|parar|stop|frena)\b/, code: 12, name: 'Detener', ms: 0 },
+    { re: /\b(diagonal derecha)\b/, code: 7, name: 'Diagonal derecha', ms: 850 },
+    { re: /\b(diagonal izquierda)\b/, code: 8, name: 'Diagonal izquierda', ms: 850 },
+    { re: /\b(avanza|avanzar|adelante)\b/, code: 1, name: 'Avanzar', ms: 850 },
+    { re: /\b(retrocede|retroceder|atras|reversa)\b/, code: 2, name: 'Retroceder', ms: 850 },
+    { re: /\b(gira.*derecha|derecha)\b/, code: 3, name: 'Girar derecha', ms: 850 },
+    { re: /\b(gira.*izquierda|izquierda)\b/, code: 4, name: 'Girar izquierda', ms: 850 },
+    { re: /\b(alza|sube|levanta|eleva).*(pala|brazo)\b/, code: 5, name: 'Alzar pala', ms: 900 },
+    { re: /\b(baja|desciende).*(pala|brazo)\b/, code: 6, name: 'Bajar pala', ms: 900 },
+    { re: /\b(luces|luz|faros)\b/, code: 9, name: 'Luces', ms: 0 },
+    { re: /\b(sonido|claxon|bocina|pita)\b/, code: 10, name: 'Sonido', ms: 0 },
+    { re: /\b(demo|demostracion)\b/, code: 11, name: 'Demo fábrica', ms: 0 },
+    { re: /\b(enciende|encender|prender)\b/, code: 13, name: 'Encender', ms: 0 },
+    { re: /\b(apaga|apagar)\b/, code: 14, name: 'Apagar', ms: 0 },
+  ];
+
+  const match = patterns.find((p) => p.re.test(clean));
+  const latency = Math.max(1, Math.round(performance.now() - started));
+  if (!match) {
+    return {
+      valido: false,
+      transcripcion: text,
+      codigo: null,
+      duracion_ms: 0,
+      motivo_rechazo: 'Frase no reconocida en el catálogo MOD-GRUA-12F (modo DEMO local).',
+      proveedor: 'demo-local',
+      latencia_ms: latency,
+      nombre_comando: null,
+    };
+  }
+  return {
+    valido: true,
+    transcripcion: text,
+    codigo: match.code,
+    duracion_ms: match.ms,
+    motivo_rechazo: null,
+    proveedor: 'demo-local',
+    latencia_ms: latency,
+    nombre_comando: match.name,
+  };
+}
+
+class TwinApplication {
+  constructor() {
+    this.$ = {};
+    this._motion = createTwinMotionEngine(DEFAULT_CALIBRATION);
+    this._voiceClient = new VoiceAIClient({ baseUrl: CONFIG.VOICE_BASE_URL });
+    this._viewer = null;
+    this._healthTimer = null;
+
+    // Estado de modalidades
+    this._cv = {
+      camera: null,
+      tracker: null,
+      calibration: null,
+      prevState: null,
+      lastHands: [],
+      holdKey: null,
+      holdSinceMs: 0,
+      lastDispatchedCode: null,
+      lastDispatchMs: 0,
+    };
+
+    this._sensors = {
+      manager: null,
+      calibration: { alpha0: 0, beta0: 0, gamma0: 0, screenAngle: 0 },
+      oriState: createInitialOrientationState(),
+      shakeState: createInitialShakeState(),
+      lastOrientationSample: null,
+      lastDispatchedCode: 12,
+    };
+
+    this._voice = {
+      audio: null,
+      recording: false,
+    };
+
+    this._keyboardActiveCode = null;
+    this._holdRepeatTimer = null;
+  }
+
+  init() {
+    this._cacheDom();
+    this._initEngines();
+    this._initViewer();
+    this._bindHeaderAndGlobalEvents();
+    this._bindJoystickEvents();
+    this._bindVisionEvents();
+    this._bindSensorsEvents();
+    this._bindVoiceEvents();
+    this._bindTechPanelEvents();
+    this._bindWsEvents();
+    this._restoreAuthSession();
+    this._startHealthChecks();
+
+    this._log('info', 'Gemelo Digital 3D iniciado en modo DEMO (0 peticiones REST de movimiento).');
+    this._renderAllUi();
+  }
+
+  _cacheDom() {
+    const ids = [
+      'headerVehicleLabel', 'btnModeDemo', 'btnModeReal', 'btnArmToggle',
+      'pillApi', 'pillApiText', 'pillRds', 'pillRdsText', 'pillWss', 'pillWssText', 'pillIa', 'pillIaText',
+      'btnEmergencyStop', 'viewerCard', 'twinStage', 'btnResetCamera', 'btnFullscreen',
+      'badgePoseStatus', 'badgeFps', 'badgeLatency', 'badgeMotionState', 'badgeViewerHealth',
+      'stageSolicitado', 'stageAceptado', 'stageWss', 'stagePose', 'poseCoordsText',
+      'activeModalityBadge', 'inlineSafetyAlert', 'btnQuickResetPose',
+      'btnCvStart', 'btnCvStop', 'btnCvCalibrate', 'cvHandMode', 'cvVideo', 'cvCanvas', 'cvStatusText', 'cvGestureText',
+      'btnSensorsStart', 'btnSensorsStop', 'btnSensorsCalibrate',
+      'sensorsStatusText', 'sensorsCandidateText', 'sensorsTiltText', 'sensorsYawText',
+      'simBeta', 'simBetaVal', 'simGamma', 'simGammaVal', 'simAlpha', 'simAlphaVal',
+      'btnSimShakeUp', 'btnSimShakeDown', 'btnSimNeutral',
+      'btnVoiceRecord', 'btnVoiceStopRecord', 'voiceProvider', 'voiceWaveCanvas', 'voiceStatusText',
+      'voiceFallbackForm', 'voiceFallbackInput', 'btnVoiceTextSend',
+      'voiceProposalCard', 'voicePropTranscript', 'voicePropCommand', 'voicePropMeta', 'btnVoiceConfirm', 'btnVoiceCancel',
+      'authUserBadge', 'loginForm', 'loginEmail', 'loginPassword', 'btnLoginSubmit', 'btnLogout', 'loginFeedback',
+      'vehicleSelect', 'btnReconnectWss', 'wssUrlDisplay',
+      'manualJointsSection', 'manualJointsBadge', 'btnResetPosePanel',
+      'jointTurret', 'jointTurretVal', 'jointBoom', 'jointBoomVal', 'jointStick', 'jointStickVal',
+      'jointBucket', 'jointBucketVal', 'jointTrackL', 'jointTrackLVal', 'jointTrackR', 'jointTrackRVal',
+      'calLinear', 'calLinearVal', 'calTurn', 'calTurnVal', 'calArm', 'calArmVal', 'calPulse', 'calPulseVal',
+      'btnClearConsole', 'eventConsole',
+    ];
+    for (const id of ids) {
+      this.$[id] = document.getElementById(id);
+    }
+  }
+
+  _initEngines() {
+    this._sync = createTwinSync({
+      motionEngine: this._motion,
+      vehicleId: CONFIG.VEHICLE_ID,
+      sendRestMovement: ({ vehicleId, idComando, esEmergencia, keepalive }) =>
+        api.enviarMovimiento(idComando, { vehicleId, esEmergencia, keepalive }),
+      fetchVehicleState: (vehicleId) => api.obtenerEstado(vehicleId),
+      onStateChange: () => this._renderSyncUi(),
+      onLog: (level, msg) => this._log(level, msg),
+    });
+
+    this._modality = createModalityController({
+      dispatchCommand: (code, opts) => this._sync.requestCommand(code, opts),
+      initialModality: MODALITIES.JOYSTICK,
+      onStateChange: () => this._renderModalityUi(),
+      onLog: (level, msg) => this._log(level, msg),
+    });
+
+    // Registrar adaptadores de limpieza para cada modalidad
+    this._modality.registerAdapter(MODALITIES.JOYSTICK, {
+      stop: () => this._stopJoystickHold(),
+    });
+    this._modality.registerAdapter(MODALITIES.VISION, {
+      stop: () => this._stopVision(),
+    });
+    this._modality.registerAdapter(MODALITIES.SENSORS, {
+      stop: () => this._stopSensors(),
+    });
+    this._modality.registerAdapter(MODALITIES.VOICE, {
+      stop: () => this._stopVoice(),
+    });
+  }
+
+  _initViewer() {
+    this._viewer = createTwinViewer({
+      container: this.$.twinStage,
+      getMotionSnapshot: () => this._motion.getSnapshot(),
+      stepMotion: (dt) => this._motion.step(dt),
+      onFrameRendered: ({ fps, nowMs, shouldUpdateHud, snapshot }) => {
+        const measuredLatency = this._sync.markFrameRendered(nowMs);
+        if (measuredLatency !== null) {
+          this.$.badgeLatency.textContent = `WSS→render: ${measuredLatency} ms`;
+        }
+        if (shouldUpdateHud) {
+          this.$.badgeFps.textContent = `FPS: ${fps}`;
+          this._renderMotionHud(snapshot);
+        }
+      },
+      onError: (err) => {
+        this.$.badgeViewerHealth.textContent = `Error WebGL: ${err?.message || 'No disponible'}`;
+        this._log('error', `Error inicializando visor 3D Three.js: ${err?.message || err}`);
+      },
+    });
+    this.$.badgeViewerHealth.textContent = 'Modelo 3D activo · 1:64 (0.170 × 0.045 × 0.080 m)';
+  }
+
+  _bindHeaderAndGlobalEvents() {
+    this.$.btnModeDemo.addEventListener('click', () => {
+      this._sync.setMode(TWIN_MODES.DEMO);
+      this._renderAllUi();
+    });
+
+    this.$.btnModeReal.addEventListener('click', () => {
+      this._sync.setMode(TWIN_MODES.REAL);
+      this._renderAllUi();
+    });
+
+    this.$.btnArmToggle.addEventListener('click', () => {
+      const next = !this._sync.armed;
+      const res = this._sync.setArmed(next);
+      if (!res.ok) {
+        this._showInlineSafety(res.message);
+        this._log('warn', res.message);
+      } else {
+        this._showInlineSafety(null);
+      }
+      this._renderAllUi();
+    });
+
+    // Paro de emergencia prioritario (12 · DETENER)
+    this.$.btnEmergencyStop.addEventListener('click', () => {
+      this._stopJoystickHold();
+      this._modality.emergencyStop('HEADER_EMERGENCY_STOP');
+      this._log('warn', 'DETENER (12) prioritario ejecutado.');
+    });
+
+    // Atajos globales: Espacio y Esc => DETENER (12)
+    window.addEventListener('keydown', (e) => {
+      const tag = (e.target?.tagName || '').toLowerCase();
+      if (tag === 'input' || tag === 'textarea' || tag === 'select') return;
+
+      if (e.code === 'Space' || e.code === 'Escape') {
+        e.preventDefault();
+        this._stopJoystickHold();
+        this._modality.emergencyStop(`SHORTCUT_${e.code}`);
+        return;
+      }
+
+      if (this._modality.activeModality !== MODALITIES.JOYSTICK) return;
+      const keyMap = {
+        KeyW: 1, ArrowUp: 1,
+        KeyS: 2, ArrowDown: 2,
+        KeyD: 3, ArrowRight: 3,
+        KeyA: 4, ArrowLeft: 4,
+        KeyQ: 5, KeyE: 6,
+      };
+      const code = keyMap[e.code];
+      if (code && this._keyboardActiveCode !== code) {
+        e.preventDefault();
+        this._keyboardActiveCode = code;
+        this._startJoystickHold(code);
+      }
+    });
+
+    window.addEventListener('keyup', (e) => {
+      if (this._keyboardActiveCode === null) return;
+      const keyMap = {
+        KeyW: 1, ArrowUp: 1,
+        KeyS: 2, ArrowDown: 2,
+        KeyD: 3, ArrowRight: 3,
+        KeyA: 4, ArrowLeft: 4,
+        KeyQ: 5, KeyE: 6,
+      };
+      if (keyMap[e.code] === this._keyboardActiveCode) {
+        this._keyboardActiveCode = null;
+        this._stopJoystickHold();
+        this._modality.dispatchFromModality(MODALITIES.JOYSTICK, 12);
+      }
+    });
+
+    // Selector de 6 vistas de cámara
+    document.querySelectorAll('.cam-btn[data-cam]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const preset = btn.dataset.cam;
+        document.querySelectorAll('.cam-btn[data-cam]').forEach((b) => b.classList.remove('active'));
+        btn.classList.add('active');
+        this._viewer?.setCameraPreset(preset);
+      });
+    });
+
+    // Restablecer vista (solo cámara — nunca afecta al vehículo físico)
+    this.$.btnResetCamera.addEventListener('click', () => {
+      document.querySelectorAll('.cam-btn[data-cam]').forEach((b) => {
+        b.classList.toggle('active', b.dataset.cam === 'iso45');
+      });
+      this._viewer?.resetCameraView();
+      this._log('info', 'Reset visual de cámara aplicado (no afecta al vehículo físico).');
+    });
+
+    // Pantalla completa del visor 3D
+    this.$.btnFullscreen.addEventListener('click', async () => {
+      try {
+        if (!document.fullscreenElement) {
+          await this.$.viewerCard.requestFullscreen();
+        } else {
+          await document.exitFullscreen();
+        }
+      } catch (err) {
+        this._log('warn', `Pantalla completa no disponible: ${err?.message || err}`);
+      }
+    });
+
+    // Selector exclusivo de las 4 modalidades
+    document.querySelectorAll('.modality-tab[data-modality]').forEach((tab) => {
+      tab.addEventListener('click', () => {
+        this._modality.selectModality(tab.dataset.modality);
+      });
+    });
+
+    // Seguridad ante cambio de pestaña / pérdida de foco
+    document.addEventListener('visibilitychange', () => {
+      if (document.hidden) {
+        this._stopJoystickHold();
+        this._modality.stopAllModalities();
+        this._sync.handleSafetyDisconnect('VISIBILITY_HIDDEN');
+      }
+    });
+
+    window.addEventListener('beforeunload', () => {
+      this._modality.stopAllModalities();
+      if (this._sync.mode === TWIN_MODES.REAL && this._sync.armed) {
+        this._sync.handleSafetyDisconnect('PAGE_UNLOAD');
+      }
+    });
+  }
+
+  // =========================================================================
+  // Modalidad 1: Joystick / Botonera táctil (4.1)
+  // =========================================================================
+  _bindJoystickEvents() {
+    document.querySelectorAll('#pane-joystick .ctrl-btn[data-cmd]').forEach((btn) => {
+      const code = Number(btn.dataset.cmd);
+      const isHold = btn.dataset.hold === 'true';
+
+      if (isHold) {
+        const onStart = (ev) => {
+          ev.preventDefault();
+          btn.classList.add('pressing');
+          this._startJoystickHold(code);
+        };
+        const onEnd = (ev) => {
+          if (!btn.classList.contains('pressing')) return;
+          ev.preventDefault();
+          btn.classList.remove('pressing');
+          this._stopJoystickHold();
+          this._modality.dispatchFromModality(MODALITIES.JOYSTICK, 12);
+        };
+        btn.addEventListener('pointerdown', onStart);
+        btn.addEventListener('pointerup', onEnd);
+        btn.addEventListener('pointercancel', onEnd);
+        btn.addEventListener('pointerleave', onEnd);
+      } else {
+        btn.addEventListener('click', () => {
+          this._modality.dispatchFromModality(MODALITIES.JOYSTICK, code, {
+            esEmergencia: code === 12,
+          });
+        });
+      }
+    });
+
+    const resetPoseAction = () => {
+      this._motion.resetVisualPose();
+      this._syncSlidersFromMotion();
+      this._log('info', 'Pose visual del simulador reiniciada (0 comandos enviados a hardware).');
+    };
+    this.$.btnQuickResetPose.addEventListener('click', resetPoseAction);
+    this.$.btnResetPosePanel.addEventListener('click', resetPoseAction);
+  }
+
+  _startJoystickHold(code) {
+    this._stopJoystickHold();
+    this._modality.dispatchFromModality(MODALITIES.JOYSTICK, code);
+    // Refrescar pulso acotado mientras el operador mantiene pulsado (nunca indefinido si suelta)
+    this._holdRepeatTimer = setInterval(() => {
+      if (this._modality.activeModality !== MODALITIES.JOYSTICK) {
+        this._stopJoystickHold();
+        return;
+      }
+      this._modality.dispatchFromModality(MODALITIES.JOYSTICK, code);
+    }, 550);
+  }
+
+  _stopJoystickHold() {
+    if (this._holdRepeatTimer !== null) {
+      clearInterval(this._holdRepeatTimer);
+      this._holdRepeatTimer = null;
+    }
+  }
+
+  // =========================================================================
+  // Modalidad 2: Visión por Computadora (5.1)
+  // =========================================================================
+  _bindVisionEvents() {
+    this._cv.camera = createCameraManager({
+      videoEl: this.$.cvVideo,
+      canvasEl: this.$.cvCanvas,
+      onStatusChange: ({ detail }) => {
+        this.$.cvStatusText.textContent = detail;
+      },
+      onLog: (lvl, msg) => this._log(lvl, `[CV] ${msg}`),
+    });
+
+    this._cv.tracker = createHandTracker({
+      config: MEDIAPIPE_PINNED_CONFIG,
+      videoEl: this.$.cvVideo,
+      canvasEl: this.$.cvCanvas,
+      onStatusChange: ({ detail }) => {
+        this.$.cvStatusText.textContent = detail;
+      },
+      onLog: (lvl, msg) => this._log(lvl, `[CV] ${msg}`),
+      onFrameResults: (hands, nowMs) => this._handleCvFrame(hands, nowMs),
+    });
+
+    this.$.btnCvStart.addEventListener('click', async () => {
+      this.$.btnCvStart.disabled = true;
+      try {
+        await this._cv.camera.start();
+        await this._cv.tracker.start();
+        this.$.btnCvStop.disabled = false;
+        this.$.btnCvCalibrate.disabled = false;
+      } catch (err) {
+        this.$.btnCvStart.disabled = false;
+        this.$.cvStatusText.textContent = err?.message || 'Error al iniciar CV';
+      }
+    });
+
+    this.$.btnCvStop.addEventListener('click', () => this._stopVision());
+
+    this.$.btnCvCalibrate.addEventListener('click', () => {
+      const sample = this._cv.lastHands[0];
+      if (!sample) {
+        this._log('warn', '[CV] Muestra una mano abierta frente a la cámara para calibrar.');
+        return;
+      }
+      this._cv.calibration = createCvCalibration(sample.landmarks, {
+        mirrorView: true,
+        handedness: sample.handedness,
+      });
+      this._log('success', `[CV] Postura neutral calibrada (rollOffset=${Math.round(this._cv.calibration.rollOffsetDeg)}°).`);
+    });
+  }
+
+  _handleCvFrame(hands, nowMs) {
+    this._cv.lastHands = hands || [];
+    const mode = this.$.cvHandMode.value || 'two_hands';
+    const evalRes = evaluateGestures({
+      hands: this._cv.lastHands,
+      mode,
+      calibration: this._cv.calibration,
+      previousState: this._cv.prevState,
+    });
+    this._cv.prevState = evalRes.nextState;
+    this.$.cvGestureText.textContent = evalRes.gestureLabel;
+
+    if (this._modality.activeModality !== MODALITIES.VISION) {
+      return evalRes;
+    }
+
+    // Paro inmediato por puño cerrado o conflicto
+    if (evalRes.immediate && evalRes.physicalCode === 12) {
+      if (this._cv.lastDispatchedCode !== 12) {
+        this._cv.lastDispatchedCode = 12;
+        this._cv.lastDispatchMs = nowMs;
+        this._modality.dispatchFromModality(MODALITIES.VISION, 12, { esEmergencia: evalRes.isEmergency });
+      }
+      this._cv.holdKey = null;
+      return evalRes;
+    }
+
+    if (evalRes.status === 'COMMAND' && Number.isInteger(evalRes.physicalCode)) {
+      const holdRequiredMs = [11, 13, 14].includes(evalRes.physicalCode) ? 550 : 250;
+      if (this._cv.holdKey !== evalRes.gestureKey) {
+        this._cv.holdKey = evalRes.gestureKey;
+        this._cv.holdSinceMs = nowMs;
+      } else if (nowMs - this._cv.holdSinceMs >= holdRequiredMs && nowMs - this._cv.lastDispatchMs >= 450) {
+        this._cv.lastDispatchedCode = evalRes.physicalCode;
+        this._cv.lastDispatchMs = nowMs;
+        this._modality.dispatchFromModality(MODALITIES.VISION, evalRes.physicalCode);
+      }
+    } else if (evalRes.status === 'NEUTRO' || evalRes.status === 'NO_HAND') {
+      this._cv.holdKey = null;
+      if (this._cv.lastDispatchedCode !== null && this._cv.lastDispatchedCode !== 12) {
+        this._cv.lastDispatchedCode = 12;
+        this._cv.lastDispatchMs = nowMs;
+        this._modality.dispatchFromModality(MODALITIES.VISION, 12);
+      }
+    }
+
+    return evalRes;
+  }
+
+  _stopVision() {
+    this._cv.tracker?.stop();
+    this._cv.camera?.stop({ silent: false });
+    this._cv.holdKey = null;
+    this._cv.lastDispatchedCode = null;
+    this.$.btnCvStart.disabled = false;
+    this.$.btnCvStop.disabled = true;
+    this.$.btnCvCalibrate.disabled = true;
+    this.$.cvStatusText.textContent = 'Detenido';
+    this.$.cvGestureText.textContent = 'Sin mano';
+  }
+
+  // =========================================================================
+  // Modalidad 3: Sensores Inerciales / Giroscopio (5.2)
+  // =========================================================================
+  _bindSensorsEvents() {
+    this._sensors.manager = createSensorManager({
+      onStatusChange: ({ detail }) => {
+        this.$.sensorsStatusText.textContent = detail;
+      },
+      onLog: (lvl, msg) => this._log(lvl, `[Sensores] ${msg}`),
+      onStale: () => {
+        if (this._modality.activeModality === MODALITIES.SENSORS) {
+          this._modality.dispatchFromModality(MODALITIES.SENSORS, 12);
+        }
+      },
+      onSample: (sample) => this._handleSensorSample(sample),
+    });
+
+    this.$.btnSensorsStart.addEventListener('click', async () => {
+      const res = await this._sensors.manager.activar();
+      if (res.ok) {
+        this.$.btnSensorsStart.disabled = true;
+        this.$.btnSensorsStop.disabled = false;
+      }
+    });
+
+    this.$.btnSensorsStop.addEventListener('click', () => this._stopSensors());
+
+    this.$.btnSensorsCalibrate.addEventListener('click', () => {
+      if (this._sensors.lastOrientationSample) {
+        const cal = createSensorCalibration(this._sensors.lastOrientationSample);
+        if (cal) {
+          this._sensors.calibration = cal;
+          this._log('success', '[Sensores] Postura neutral de hardware calibrada.');
+          return;
+        }
+      }
+      this._sensors.calibration = { alpha0: 0, beta0: 0, gamma0: 0, screenAngle: 0 };
+      this._log('info', '[Sensores] Calibración neutral restablecida (0°, 0°, 0°).');
+    });
+
+    // Simulador de sensores para pruebas en escritorio sin hardware móvil
+    const onSimTiltChange = () => {
+      const beta = Number(this.$.simBeta.value);
+      const gamma = Number(this.$.simGamma.value);
+      const alpha = Number(this.$.simAlpha.value);
+      this.$.simBetaVal.textContent = `${beta}°`;
+      this.$.simGammaVal.textContent = `${gamma}°`;
+      this.$.simAlphaVal.textContent = `${alpha}°`;
+
+      this._handleSensorSample({
+        type: 'orientation',
+        timestampMs: performance.now(),
+        screenAngle: 0,
+        orientation: { alpha, beta, gamma, screenAngle: 0, timestampMs: performance.now() },
+        stale: false,
+      });
+    };
+
+    this.$.simBeta.addEventListener('input', onSimTiltChange);
+    this.$.simGamma.addEventListener('input', onSimTiltChange);
+    this.$.simAlpha.addEventListener('input', onSimTiltChange);
+
+    this.$.btnSimShakeUp.addEventListener('click', () => this._simulateVerticalShake(+4.2));
+    this.$.btnSimShakeDown.addEventListener('click', () => this._simulateVerticalShake(-4.2));
+    this.$.btnSimNeutral.addEventListener('click', () => {
+      this.$.simBeta.value = '0';
+      this.$.simGamma.value = '0';
+      this.$.simAlpha.value = '0';
+      onSimTiltChange();
+    });
+  }
+
+  _simulateVerticalShake(az) {
+    this._handleSensorSample({
+      type: 'motion',
+      timestampMs: performance.now(),
+      screenAngle: 0,
+      orientation: { alpha: 0, beta: 0, gamma: 0 },
+      linearAccel: { x: 0, y: 0, z: az },
+      gravityReliable: true,
+      stale: false,
+    });
+  }
+
+  _handleSensorSample(sample) {
+    if (this._modality.activeModality !== MODALITIES.SENSORS) return;
+
+    if (sample.type === 'orientation' && sample.orientation) {
+      this._sensors.lastOrientationSample = sample.orientation;
+      const res = evaluateOrientation(sample.orientation, this._sensors.calibration, {}, this._sensors.oriState);
+      this._sensors.oriState = res.state;
+      const code = res.candidate.physicalCode;
+      this.$.sensorsCandidateText.textContent = `${code} · ${res.candidate.label}`;
+      this.$.sensorsTiltText.textContent = `${Math.round(res.telemetry.filtered.beta)}° / ${Math.round(res.telemetry.filtered.gamma)}°`;
+      this.$.sensorsYawText.textContent = `${Math.round(res.telemetry.filtered.alpha)}° / 0.0 m/s²`;
+
+      if (code !== this._sensors.lastDispatchedCode) {
+        this._sensors.lastDispatchedCode = code;
+        this._modality.dispatchFromModality(MODALITIES.SENSORS, code);
+      }
+      return;
+    }
+
+    if (sample.type === 'motion' && sample.linearAccel && sample.orientation) {
+      const shakeRes = evaluateShake(sample, {}, this._sensors.shakeState);
+      this._sensors.shakeState = shakeRes.state;
+      this.$.sensorsYawText.textContent = `${Math.round(this._sensors.oriState.filtered.alpha)}° / ${shakeRes.telemetry.azWorld.toFixed(1)} m/s²`;
+
+      if (shakeRes.detected && shakeRes.candidate) {
+        const code = shakeRes.candidate.physicalCode;
+        this.$.sensorsCandidateText.textContent = `${code} · ${shakeRes.candidate.label}`;
+        this._modality.dispatchFromModality(MODALITIES.SENSORS, code);
+      }
+    }
+  }
+
+  _stopSensors() {
+    this._sensors.manager?.desactivar();
+    this._sensors.oriState = createInitialOrientationState();
+    this._sensors.shakeState = createInitialShakeState();
+    this._sensors.lastDispatchedCode = 12;
+    this.$.btnSensorsStart.disabled = false;
+    this.$.btnSensorsStop.disabled = true;
+    this.$.sensorsStatusText.textContent = 'Inactivos';
+    this.$.sensorsCandidateText.textContent = '12 · Detener';
+  }
+
+  // =========================================================================
+  // Modalidad 4: Voz IA (5.3) — Confirmación explícita obligatoria
+  // =========================================================================
+  _bindVoiceEvents() {
+    this._voice.audio = new AudioCaptureManager({
+      onWaveform: (data) => this._drawVoiceWave(data),
+      onProgress: (elapsed, maxSec) => {
+        this.$.voiceStatusText.textContent = `Grabando audio... ${elapsed.toFixed(1)} s / ${maxSec} s`;
+      },
+      onAutoStop: (result) => {
+        this._voice.recording = false;
+        this.$.btnVoiceRecord.classList.remove('d-none');
+        this.$.btnVoiceStopRecord.classList.add('d-none');
+        if (result?.error) {
+          this.$.voiceStatusText.textContent = result.error.message;
+          return;
+        }
+        if (result?.blob) {
+          this._submitVoiceAudio(result);
+        }
+      },
+    });
+
+    this.$.btnVoiceRecord.addEventListener('click', async () => {
+      try {
+        await this._voice.audio.start();
+        this._voice.recording = true;
+        this.$.btnVoiceRecord.classList.add('d-none');
+        this.$.btnVoiceStopRecord.classList.remove('d-none');
+      } catch (err) {
+        this.$.voiceStatusText.textContent = err?.message || 'Micrófono no disponible.';
+        this._log('warn', `[Voz IA] ${err?.message || err}`);
+      }
+    });
+
+    this.$.btnVoiceStopRecord.addEventListener('click', async () => {
+      try {
+        const result = await this._voice.audio.stop();
+        this._voice.recording = false;
+        this.$.btnVoiceRecord.classList.remove('d-none');
+        this.$.btnVoiceStopRecord.classList.add('d-none');
+        if (!result.cancelled && result.blob) {
+          await this._submitVoiceAudio(result);
+        }
+      } catch (err) {
+        this._voice.recording = false;
+        this.$.btnVoiceRecord.classList.remove('d-none');
+        this.$.btnVoiceStopRecord.classList.add('d-none');
+        this.$.voiceStatusText.textContent = err?.message || 'Error al procesar audio.';
+      }
+    });
+
+    this.$.voiceFallbackForm.addEventListener('submit', async (ev) => {
+      ev.preventDefault();
+      const text = this.$.voiceFallbackInput.value.trim();
+      if (!text) return;
+      await this._submitVoiceFallbackText(text);
+    });
+
+    // Botones obligatorios de Confirmación / Cancelación
+    this.$.btnVoiceConfirm.addEventListener('click', async () => {
+      const res = await this._modality.confirmVoiceProposal();
+      if (res.ok) {
+        this.$.voiceStatusText.textContent = `Confirmado y enviado: ${res.proposal.nombre_comando} (cód. ${res.proposal.codigo}).`;
+      } else {
+        this.$.voiceStatusText.textContent = res.dispatchResult?.message || res.message || 'No se pudo ejecutar la propuesta.';
+      }
+    });
+
+    this.$.btnVoiceCancel.addEventListener('click', () => {
+      this._modality.cancelVoiceProposal();
+      this.$.voiceStatusText.textContent = 'Propuesta cancelada. Ningún comando fue ejecutado.';
+    });
+  }
+
+  async _submitVoiceAudio(recording) {
+    const jwt = auth.getAccessToken();
+    const provider = this.$.voiceProvider.value || 'groq';
+    this.$.voiceStatusText.textContent = `Interpretando audio con ${provider}...`;
+    try {
+      const { proposal, clientLatencyMs } = await this._voiceClient.interpretAudio({
+        audioBlob: recording.blob,
+        mimeType: recording.mimeType,
+        provider,
+        vehicleId: this._sync.vehicleId,
+        durationSeconds: recording.durationSeconds,
+        jwt,
+      });
+      this._presentVoiceProposal(proposal, clientLatencyMs);
+    } catch (err) {
+      this.$.voiceStatusText.textContent = err?.message || 'Error consultando /voice/interpret.';
+      this._log('error', `[Voz IA] ${err?.message || err}`);
+    }
+  }
+
+  async _submitVoiceFallbackText(text) {
+    const jwt = auth.getAccessToken();
+    const provider = this.$.voiceProvider.value || 'groq';
+
+    // Si hay JWT autenticado, siempre consulta el servicio real POST /voice/interpret
+    if (jwt) {
+      this.$.voiceStatusText.textContent = `Consultando /voice/interpret (${provider})...`;
+      try {
+        const { proposal, clientLatencyMs } = await this._voiceClient.interpretFallbackText({
+          text,
+          provider,
+          vehicleId: this._sync.vehicleId,
+          jwt,
+        });
+        this._presentVoiceProposal(proposal, clientLatencyMs);
+        return;
+      } catch (err) {
+        this.$.voiceStatusText.textContent = err?.message || 'Error consultando /voice/interpret.';
+        this._log('error', `[Voz IA] ${err?.message || err}`);
+        return;
+      }
+    }
+
+    // Sin JWT en modo DEMO: usar intérprete local de prueba manteniendo confirmación explícita obligatoria
+    if (this._sync.mode === TWIN_MODES.DEMO) {
+      const localProp = interpretLocalDemoPhrase(text);
+      this._presentVoiceProposal(localProp, localProp.latencia_ms);
+      return;
+    }
+
+    this.$.voiceStatusText.textContent = 'Inicia sesión JWT en el Panel Técnico para consultar /voice/interpret en modo REAL.';
+  }
+
+  _presentVoiceProposal(proposal, clientLatencyMs) {
+    const staged = this._modality.stageVoiceProposal(proposal);
+    if (!staged.ok) {
+      this.$.voiceStatusText.textContent = `Propuesta rechazada: ${staged.reason}`;
+      this._log('warn', `[Voz IA] Rechazada: ${staged.reason}`);
+      return;
+    }
+    this.$.voiceStatusText.textContent = `Propuesta lista (${clientLatencyMs} ms). Confirma explícitamente para ejecutar.`;
+    this._log('info', `[Voz IA] Propuesta ${staged.proposal.codigo} (${staged.proposal.nombre_comando}) en espera de confirmación.`);
+  }
+
+  _drawVoiceWave(dataArray) {
+    const canvas = this.$.voiceWaveCanvas;
+    if (!canvas) return;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return;
+    const w = canvas.width;
+    const h = canvas.height;
+    ctx.fillStyle = '#020617';
+    ctx.fillRect(0, 0, w, h);
+
+    ctx.strokeStyle = dataArray ? '#38bdf8' : '#334155';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    if (!dataArray) {
+      ctx.moveTo(0, h / 2);
+      ctx.lineTo(w, h / 2);
+    } else {
+      const step = Math.max(1, Math.floor(dataArray.length / w));
+      for (let x = 0; x < w; x += 1) {
+        const idx = Math.min(dataArray.length - 1, x * step);
+        const v = (dataArray[idx] - 128) / 128;
+        const y = h / 2 + v * (h * 0.42);
+        if (x === 0) ctx.moveTo(x, y);
+        else ctx.lineTo(x, y);
+      }
+    }
+    ctx.stroke();
+  }
+
+  _stopVoice() {
+    this._voice.audio?.cancel();
+    this._voiceClient.abort();
+    this._voice.recording = false;
+    this.$.btnVoiceRecord.classList.remove('d-none');
+    this.$.btnVoiceStopRecord.classList.add('d-none');
+    this._drawVoiceWave(null);
+  }
+
+  // =========================================================================
+  // Panel Técnico (JWT, Vehículo, Probador DEMO, Calibración, Consola)
+  // =========================================================================
+  _bindTechPanelEvents() {
+    this.$.loginForm.addEventListener('submit', async (ev) => {
+      ev.preventDefault();
+      const correo = this.$.loginEmail.value.trim();
+      const password = this.$.loginPassword.value;
+      if (!correo || !password) return;
+
+      this.$.btnLoginSubmit.disabled = true;
+      this.$.loginFeedback.textContent = 'Autenticando en API AWS...';
+      const res = await auth.login(correo, password);
+      this.$.btnLoginSubmit.disabled = false;
+
+      if (!res.ok) {
+        this.$.loginFeedback.textContent = res.error || 'Credenciales inválidas.';
+        this._log('error', `Error de inicio de sesión: ${res.error || 'Credenciales inválidas'}`);
+        return;
+      }
+
+      this.$.loginPassword.value = '';
+      this._onAuthenticated(res.usuario || res.user || auth.getUser());
+    });
+
+    this.$.btnLogout.addEventListener('click', async () => {
+      wsService.disconnect('Sesión cerrada');
+      await auth.logout();
+      this._sync.setConnectivity({ authenticated: false, wsConnected: false });
+      this.$.authUserBadge.textContent = 'Sin sesión';
+      this.$.btnLogout.classList.add('d-none');
+      this.$.loginFeedback.textContent = 'Sesión cerrada.';
+      this._log('info', 'Sesión JWT cerrada y canal WSS desconectado.');
+    });
+
+    this.$.vehicleSelect.addEventListener('change', () => {
+      const vid = Number(this.$.vehicleSelect.value) || 1;
+      api.setVehicleId(vid);
+      this._sync.setVehicleId(vid);
+      this.$.headerVehicleLabel.textContent = `Unidad #${vid} · MOD-GRUA-12F (1:64)`;
+      this.$.wssUrlDisplay.textContent = `WSS: ${maskUrlToken(CONFIG.buildDisplayWssUrl(vid))}`;
+      if (auth.isAuthenticated()) {
+        this._loadVehicleCatalog(vid);
+        wsService.connect(vid);
+      }
+    });
+
+    this.$.btnReconnectWss.addEventListener('click', () => {
+      if (!auth.isAuthenticated()) {
+        this._log('warn', 'Inicia sesión JWT primero para conectar WSS autenticado.');
+        return;
+      }
+      wsService.resetAndReconnect(this._sync.vehicleId);
+    });
+
+    // Sliders manuales de articulaciones (exclusivos en DEMO)
+    const applyManualJoints = () => {
+      const allowManual = this._sync.mode === TWIN_MODES.DEMO;
+      const res = this._motion.setManualJoints(
+        {
+          turretDeg: Number(this.$.jointTurret.value),
+          boomDeg: Number(this.$.jointBoom.value),
+          stickDeg: Number(this.$.jointStick.value),
+          bucketDeg: Number(this.$.jointBucket.value),
+          trackLeftDeltaM: Number(this.$.jointTrackL.value),
+          trackRightDeltaM: Number(this.$.jointTrackR.value),
+        },
+        { allowManual },
+      );
+      if (res.applied) {
+        this._syncSlidersFromMotion();
+      }
+    };
+
+    [
+      this.$.jointTurret,
+      this.$.jointBoom,
+      this.$.jointStick,
+      this.$.jointBucket,
+      this.$.jointTrackL,
+      this.$.jointTrackR,
+    ].forEach((input) => input.addEventListener('input', applyManualJoints));
+
+    // Sliders de calibración del gemelo
+    const applyCalibration = () => {
+      const cal = this._motion.updateCalibration({
+        linearSpeedMps: Number(this.$.calLinear.value),
+        turnTrackSpeedMps: Number(this.$.calTurn.value),
+        armSpeedDegPerSec: Number(this.$.calArm.value),
+        defaultPulseMs: Number(this.$.calPulse.value),
+      });
+      this.$.calLinearVal.textContent = cal.linearSpeedMps.toFixed(3);
+      this.$.calTurnVal.textContent = cal.turnTrackSpeedMps.toFixed(3);
+      this.$.calArmVal.textContent = `${cal.armSpeedDegPerSec}°`;
+      this.$.calPulseVal.textContent = String(cal.defaultPulseMs);
+    };
+    [this.$.calLinear, this.$.calTurn, this.$.calArm, this.$.calPulse].forEach((el) =>
+      el.addEventListener('input', applyCalibration),
+    );
+
+    this.$.btnClearConsole.addEventListener('click', () => {
+      this.$.eventConsole.replaceChildren();
+    });
+  }
+
+  _bindWsEvents() {
+    wsService.on('statusChange', ({ state, detail }) => {
+      const connected = state === 'open';
+      this._sync.setConnectivity({ wsConnected: connected });
+      this._setPill(
+        this.$.pillWss,
+        this.$.pillWssText,
+        connected ? 'ok' : state === 'connecting' ? 'warn' : 'err',
+        connected ? 'En línea' : detail || 'Desconectado',
+      );
+      if (state === 'closed' || state === 'error') {
+        if (this._sync.mode === TWIN_MODES.REAL && this._sync.armed) {
+          this._sync.handleSafetyDisconnect('WSS_DROPPED');
+        }
+      }
+    });
+
+    wsService.on('reconnected', () => {
+      this._sync.handleWsReconnected(Date.now());
+    });
+
+    wsService.on('message', (payload) => {
+      const res = this._sync.handleWsEvent(payload, Date.now());
+      if (res.applied) {
+        this._log('success', `WSS aplicado: ${res.evento} · cód. ${res.code} (hist #${res.historyId ?? '—'}).`);
+      }
+    });
+
+    wsService.on('authError', ({ code, reason }) => {
+      this._log('error', `WSS rechazado (${code}): ${reason}`);
+      this._sync.handleSafetyDisconnect('WSS_AUTH_REVOKED');
+    });
+  }
+
+  async _restoreAuthSession() {
+    if (!auth.isAuthenticated()) return;
+    const { valid } = await auth.verifySession();
+    if (valid) {
+      this._onAuthenticated(auth.getUser());
+    }
+  }
+
+  async _onAuthenticated(user) {
+    this._sync.setConnectivity({ authenticated: true });
+    this.$.authUserBadge.textContent = `${user?.nombre || user?.correo || 'Usuario'} (${user?.rol || 'USER'})`;
+    this.$.btnLogout.classList.remove('d-none');
+    this.$.loginFeedback.textContent = 'Sesión JWT activa. Conectando WSS y cargando catálogo...';
+    this._log('success', `Sesión iniciada: ${user?.correo || 'OK'} (${user?.rol || 'USER'}).`);
+
+    // Cargar lista de vehículos disponibles
+    const vRes = await api.obtenerVehiculos();
+    if (vRes.ok && Array.isArray(vRes.data) && vRes.data.length > 0) {
+      this.$.vehicleSelect.replaceChildren();
+      for (const v of vRes.data) {
+        const opt = document.createElement('option');
+        opt.value = String(v.id_vehiculo);
+        opt.textContent = `ID #${v.id_vehiculo} · ${v.nombre || 'Grúa RC IoT'} (${v.codigo_modelo || 'MOD-GRUA-12F'})`;
+        this.$.vehicleSelect.appendChild(opt);
+      }
+      const preferred = vRes.data.find((v) => Number(v.id_vehiculo) === 1) || vRes.data[0];
+      const vid = Number(preferred.id_vehiculo);
+      this.$.vehicleSelect.value = String(vid);
+      api.setVehicleId(vid);
+      this._sync.setVehicleId(vid);
+    }
+
+    await this._loadVehicleCatalog(this._sync.vehicleId);
+    wsService.connect(this._sync.vehicleId);
+    this.$.wssUrlDisplay.textContent = `WSS: ${maskUrlToken(CONFIG.buildDisplayWssUrl(this._sync.vehicleId))}`;
+  }
+
+  async _loadVehicleCatalog(vid) {
+    const res = await api.obtenerComandos(vid);
+    if (res.ok && Array.isArray(res.data)) {
+      this._sync.setCatalog(res.data);
+      this._log('info', `Catálogo real cargado para unidad #${vid} (${res.data.length} comandos).`);
+    } else {
+      this._sync.setCatalog(
+        MOD_GRUA_12F_CATALOG.map((c) => ({ id_comando: c.code, codigo_fisico: c.code, nombre: c.name, activo: true })),
+      );
+    }
+  }
+
+  _startHealthChecks() {
+    const poll = async () => {
+      // 1. Salud API AWS + RDS (/api/health)
+      const health = await api.comprobarSaludCompleta();
+      this._sync.setConnectivity({ apiOnline: health.aws.ok });
+
+      this._setPill(
+        this.$.pillApi,
+        this.$.pillApiText,
+        health.aws.ok ? 'ok' : 'err',
+        health.aws.ok ? `En línea (${health.aws.latencyMs} ms)` : 'Sin conexión',
+      );
+
+      // Requisito estricto: si falta diagnóstico de RDS o falla, mostrar exactamente "Sin verificar"
+      if (health.rds.ok) {
+        this._setPill(
+          this.$.pillRds,
+          this.$.pillRdsText,
+          'ok',
+          Number.isFinite(health.rds.latencyMs) ? `En línea (${health.rds.latencyMs} ms)` : 'En línea',
+        );
+      } else {
+        this._setPill(this.$.pillRds, this.$.pillRdsText, 'warn', 'Sin verificar');
+      }
+
+      // 2. Salud servicio auxiliar Voz IA (/voice/health)
+      const iaHealth = await this._voiceClient.checkHealth();
+      this._setPill(
+        this.$.pillIa,
+        this.$.pillIaText,
+        iaHealth.online ? 'ok' : 'warn',
+        iaHealth.online ? `En línea (${iaHealth.latencyMs} ms)` : 'No disponible',
+      );
+    };
+
+    poll();
+    this._healthTimer = setInterval(poll, CONFIG.TIMING.HEALTH_POLL_INTERVAL_MS);
+  }
+
+  // =========================================================================
+  // Renderizado UI seguro (EXCLUSIVAMENTE textContent)
+  // =========================================================================
+  _setPill(pillEl, textEl, statusClass, text) {
+    pillEl.classList.remove('ok', 'warn', 'err');
+    if (statusClass) pillEl.classList.add(statusClass);
+    textEl.textContent = text;
+  }
+
+  _showInlineSafety(message) {
+    if (!message) {
+      this.$.inlineSafetyAlert.classList.add('d-none');
+      this.$.inlineSafetyAlert.textContent = '';
+      return;
+    }
+    this.$.inlineSafetyAlert.textContent = message;
+    this.$.inlineSafetyAlert.classList.remove('d-none');
+  }
+
+  _renderAllUi() {
+    this._renderSyncUi();
+    this._renderModalityUi();
+    this._syncSlidersFromMotion();
+  }
+
+  _renderSyncUi() {
+    const snap = this._sync.getSnapshot();
+    const isDemo = snap.mode === TWIN_MODES.DEMO;
+
+    this.$.btnModeDemo.classList.toggle('active', isDemo);
+    this.$.btnModeDemo.setAttribute('aria-pressed', String(isDemo));
+    this.$.btnModeReal.classList.toggle('active', !isDemo);
+    this.$.btnModeReal.setAttribute('aria-pressed', String(!isDemo));
+
+    this.$.btnArmToggle.classList.toggle('d-none', isDemo);
+    this.$.btnArmToggle.classList.toggle('armed', snap.armed);
+    this.$.btnArmToggle.setAttribute('aria-pressed', String(snap.armed));
+    this.$.btnArmToggle.textContent = snap.armed ? 'ARMADO · Desarmar' : 'DESARMADO · Armar';
+
+    this.$.badgePoseStatus.textContent = snap.poseStatusLabel;
+
+    // Etapas de sincronización visibles
+    const s = snap.syncStage;
+    this.$.stageSolicitado.classList.toggle('active', s === SYNC_STAGES.SOLICITADO);
+    this.$.stageAceptado.classList.toggle('active', s === SYNC_STAGES.ACEPTADO_HTTP);
+    this.$.stageWss.classList.toggle('active', s === SYNC_STAGES.EVENTO_WSS_RECIBIDO);
+    this.$.stagePose.classList.toggle('active', s === SYNC_STAGES.POSE_ESTIMADA || s === SYNC_STAGES.DEMO_LOCAL);
+    this.$.stagePose.classList.toggle('warn', s === SYNC_STAGES.POSE_DESCONOCIDA);
+    this.$.stagePose.textContent =
+      s === SYNC_STAGES.POSE_DESCONOCIDA
+        ? 'Pose estimada / Desconocida'
+        : 'Pose estimada (sin sensores)';
+
+    // Probador de articulaciones habilitado SOLO en DEMO
+    const jointInputs = this.$.manualJointsSection.querySelectorAll('input[type="range"]');
+    jointInputs.forEach((inp) => {
+      inp.disabled = !isDemo;
+    });
+    this.$.manualJointsBadge.textContent = isDemo ? 'Activo (DEMO)' : 'Bloqueado en REAL';
+
+    if (snap.lastSafetyNotice) {
+      this._showInlineSafety(snap.lastSafetyNotice);
+    }
+  }
+
+  _renderModalityUi() {
+    const snap = this._modality.getSnapshot();
+    this.$.activeModalityBadge.textContent = MODALITY_LABELS[snap.activeModality] || snap.activeModality;
+
+    document.querySelectorAll('.modality-tab[data-modality]').forEach((tab) => {
+      const active = tab.dataset.modality === snap.activeModality;
+      tab.classList.toggle('active', active);
+      tab.setAttribute('aria-selected', String(active));
+    });
+
+    Object.values(MODALITIES).forEach((m) => {
+      const pane = document.getElementById(`pane-${m}`);
+      if (pane) pane.classList.toggle('active', m === snap.activeModality);
+    });
+
+    // Tarjeta de confirmación explícita de Voz IA
+    const prop = snap.pendingVoiceProposal;
+    if (prop && prop.valido) {
+      this.$.voiceProposalCard.classList.remove('d-none');
+      this.$.voicePropTranscript.textContent = prop.transcripcion || '—';
+      this.$.voicePropCommand.textContent = `${prop.nombre_comando} (código ${prop.codigo}${prop.duracion_ms ? ` · ${prop.duracion_ms} ms` : ''})`;
+      this.$.voicePropMeta.textContent = `Proveedor: ${prop.proveedor} · Latencia IA: ${prop.latencia_ms} ms`;
+    } else {
+      this.$.voiceProposalCard.classList.add('d-none');
+    }
+  }
+
+  _renderMotionHud(snapshot) {
+    if (!snapshot) return;
+    const { pose, tracks, activeCode, activeLabel } = snapshot;
+    const headingDeg = Math.round((pose.headingRad * 180) / Math.PI);
+    this.$.badgeMotionState.textContent = `Estado: ${activeLabel} (${activeCode}) · v=${tracks.v.toFixed(3)} m/s · ω=${tracks.omega.toFixed(2)} rad/s`;
+    this.$.poseCoordsText.textContent = `X: ${pose.x.toFixed(3)} m · Z: ${pose.z.toFixed(3)} m · Rumbo: ${headingDeg}°`;
+  }
+
+  _syncSlidersFromMotion() {
+    const snap = this._motion.getSnapshot();
+    this.$.jointTurret.value = String(Math.round(snap.joints.turretDeg));
+    this.$.jointTurretVal.textContent = `${Math.round(snap.joints.turretDeg)}°`;
+    this.$.jointBoom.value = String(Math.round(snap.joints.boomDeg));
+    this.$.jointBoomVal.textContent = `${Math.round(snap.joints.boomDeg)}°`;
+    this.$.jointStick.value = String(Math.round(snap.joints.stickDeg));
+    this.$.jointStickVal.textContent = `${Math.round(snap.joints.stickDeg)}°`;
+    this.$.jointBucket.value = String(Math.round(snap.joints.bucketDeg));
+    this.$.jointBucketVal.textContent = `${Math.round(snap.joints.bucketDeg)}°`;
+    this.$.jointTrackL.value = snap.tracks.leftOffsetM.toFixed(3);
+    this.$.jointTrackLVal.textContent = snap.tracks.leftOffsetM.toFixed(2);
+    this.$.jointTrackR.value = snap.tracks.rightOffsetM.toFixed(3);
+    this.$.jointTrackRVal.textContent = snap.tracks.rightOffsetM.toFixed(2);
+  }
+
+  _log(level, message) {
+    const safeMsg = maskUrlToken(String(message || ''));
+    const line = document.createElement('div');
+    line.className = `log-line ${level || 'info'}`;
+    line.textContent = `[${formatTimeStamp()}] ${safeMsg}`;
+    this.$.eventConsole.appendChild(line);
+    while (this.$.eventConsole.childElementCount > 120) {
+      this.$.eventConsole.removeChild(this.$.eventConsole.firstChild);
+    }
+    this.$.eventConsole.scrollTop = this.$.eventConsole.scrollHeight;
+  }
+}
+
+document.addEventListener('DOMContentLoaded', () => {
+  const app = new TwinApplication();
+  app.init();
+});
