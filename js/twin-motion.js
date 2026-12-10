@@ -49,9 +49,11 @@ export const JOINT_LIMITS_DEG = Object.freeze({
 
 export const DEFAULT_CALIBRATION = Object.freeze({
   linearSpeedMps: 0.065,        // Velocidad lineal nominal en avance/retroceso (m/s)
-  turnTrackSpeedMps: 0.024,     // Velocidad diferencial en giro sobre eje (m/s por oruga)
+  turnTrackSpeedMps: 0.024,     // Velocidad diferencial heredada para referencia
+  turretSpeedRadPerSec: 1.35,   // Velocidad angular continua de torreta turret_pivot (3/4, rad/s)
+  armCycleSpeedRadPerSec: 2.4,  // Velocidad angular de fase para ciclo continuo de brazo/pala (5/6, rad/s)
   diagonalRatio: 0.42,          // Relación de velocidad de la oruga interna en diagonal (7/8)
-  armSpeedDegPerSec: 38,        // Velocidad angular del brazo principal (deg/s)
+  armSpeedDegPerSec: 38,        // Velocidad base equivalente (°/s) para escalar el ciclo si se ajusta desde UI
   turretDemoSpeedDegPerSec: 55, // Velocidad de giro de torreta durante Demo / pruebas
   defaultPulseMs: 850,          // Duración autorizada por pulso continuo sin STOP (ms)
   maxPulseMs: 1200,             // Tope por pulso estándar en modo interactivo (ms)
@@ -78,6 +80,7 @@ export const MOD_GRUA_12F_CATALOG = Object.freeze([
 ]);
 
 const DEG2RAD = Math.PI / 180;
+export const TWO_PI = Math.PI * 2;
 
 function clamp(v, min, max) {
   return Math.min(Math.max(v, min), max);
@@ -87,6 +90,52 @@ function normalizeAngleDeg(deg) {
   let a = ((deg + 180) % 360 + 360) % 360 - 180;
   if (Object.is(a, -0)) a = 0;
   return a;
+}
+
+/**
+ * Envuelve un ángulo en radianes dentro de [-π, π] sin deriva numérica.
+ */
+export function normalizeAngleRad(rad) {
+  const num = Number(rad);
+  if (!Number.isFinite(num)) return 0;
+  let wrapped = ((num + Math.PI) % TWO_PI + TWO_PI) % TWO_PI - Math.PI;
+  if (Object.is(wrapped, -0)) wrapped = 0;
+  return wrapped;
+}
+
+/**
+ * Envuelve la fase del ciclo de brazo/pala dentro de [0, 2π).
+ */
+export function normalizePhaseRad(rad) {
+  const num = Number(rad);
+  if (!Number.isFinite(num)) return 0;
+  let wrapped = ((num % TWO_PI) + TWO_PI) % TWO_PI;
+  if (wrapped >= TWO_PI || Object.is(wrapped, -0)) wrapped = 0;
+  return wrapped;
+}
+
+/**
+ * Calcula ángulos suaves acoplados por fase [0, 2π) para el ciclo continuo de brazo y cucharón (5/6),
+ * simulando el mecanismo de leva/biela real dentro de límites seguros sin colisionar con cabina/suelo.
+ */
+export function computeArmCycleAnglesDeg(phaseRad) {
+  const p = normalizePhaseRad(phaseRad);
+  const rawBoom = 44 + 22 * Math.sin(p);
+  const rawStick = -84 - 24 * Math.sin(p - 0.55);
+  const rawBucket = -34 - 30 * Math.sin(p - 1.15);
+
+  const safe = clampJointsSafely({
+    turretDeg: 0,
+    boomDeg: rawBoom,
+    stickDeg: rawStick,
+    bucketDeg: rawBucket,
+  });
+
+  return {
+    boomDeg: safe.boomDeg,
+    stickDeg: safe.stickDeg,
+    bucketDeg: safe.bucketDeg,
+  };
 }
 
 /**
@@ -182,6 +231,7 @@ export class TwinMotionEngine {
   }
 
   _createInitialState() {
+    const initialArm = computeArmCycleAnglesDeg(0);
     return {
       pose: {
         x: 0,
@@ -196,11 +246,13 @@ export class TwinMotionEngine {
         v: 0,
         omega: 0,
       },
+      armCyclePhase: 0,
       joints: {
+        turretRad: 0,
         turretDeg: JOINT_LIMITS_DEG.turret.neutral,
-        boomDeg: JOINT_LIMITS_DEG.boom.neutral,
-        stickDeg: JOINT_LIMITS_DEG.stick.neutral,
-        bucketDeg: JOINT_LIMITS_DEG.bucket.neutral,
+        boomDeg: initialArm.boomDeg,
+        stickDeg: initialArm.stickDeg,
+        bucketDeg: initialArm.bucketDeg,
       },
       aux: {
         lightsOn: false,
@@ -228,11 +280,20 @@ export class TwinMotionEngine {
     if (Number.isFinite(Number(patch.turnTrackSpeedMps))) {
       next.turnTrackSpeedMps = clamp(Number(patch.turnTrackSpeedMps), 0.008, 0.12);
     }
+    if (Number.isFinite(Number(patch.turretSpeedRadPerSec))) {
+      next.turretSpeedRadPerSec = clamp(Number(patch.turretSpeedRadPerSec), 0.2, 4.5);
+    }
     if (Number.isFinite(Number(patch.diagonalRatio))) {
       next.diagonalRatio = clamp(Number(patch.diagonalRatio), 0.1, 0.85);
     }
     if (Number.isFinite(Number(patch.armSpeedDegPerSec))) {
       next.armSpeedDegPerSec = clamp(Number(patch.armSpeedDegPerSec), 10, 90);
+      if (!Number.isFinite(Number(patch.armCycleSpeedRadPerSec))) {
+        next.armCycleSpeedRadPerSec = clamp((next.armSpeedDegPerSec / 38) * 2.4, 0.4, 6.0);
+      }
+    }
+    if (Number.isFinite(Number(patch.armCycleSpeedRadPerSec))) {
+      next.armCycleSpeedRadPerSec = clamp(Number(patch.armCycleSpeedRadPerSec), 0.4, 6.0);
     }
     if (Number.isFinite(Number(patch.defaultPulseMs))) {
       next.defaultPulseMs = clamp(Math.round(Number(patch.defaultPulseMs)), 250, 1200);
@@ -353,35 +414,33 @@ export class TwinMotionEngine {
       : this._calibration.defaultPulseMs;
 
     const vLin = this._calibration.linearSpeedMps;
-    const vTurn = this._calibration.turnTrackSpeedMps;
     const diagInner = vLin * this._calibration.diagonalRatio;
 
     let vL = 0;
     let vR = 0;
     let armDir = 0;
-    let label = MOD_GRUA_12F_CATALOG.find((c) => c.code === code)?.name || `Comando ${code}`;
+    let turretDir = 0;
+    const label = MOD_GRUA_12F_CATALOG.find((c) => c.code === code)?.name || `Comando ${code}`;
 
     switch (code) {
-      case 1: // Avanzar
+      case 1: // Avanzar (orugas adelante)
         vL = vLin;
         vR = vLin;
         break;
-      case 2: // Retroceder
+      case 2: // Retroceder (orugas atrás)
         vL = -vLin;
         vR = -vLin;
         break;
-      case 3: // Girar derecha (vL > vR => omega < 0 => giro horario/derecha)
-        vL = vTurn;
-        vR = -vTurn;
+      case 3: // Girar derecha (solo torreta turret_pivot horario desde +Y, chasis y orugas inmóviles)
+        turretDir = -1;
         break;
-      case 4: // Girar izquierda (vR > vL => omega > 0 => giro antihorario/izquierda)
-        vL = -vTurn;
-        vR = vTurn;
+      case 4: // Girar izquierda (solo torreta turret_pivot antihorario desde +Y, chasis y orugas inmóviles)
+        turretDir = +1;
         break;
-      case 5: // Alzar pala
+      case 5: // Alzar pala (avance continuo en fase del ciclo acoplado)
         armDir = +1;
         break;
-      case 6: // Bajar pala
+      case 6: // Bajar pala (retroceso continuo en fase del ciclo acoplado)
         armDir = -1;
         break;
       case 7: // Diagonal derecha (avance + giro suave derecha: vL > vR > 0)
@@ -403,7 +462,7 @@ export class TwinMotionEngine {
       vL,
       vR,
       armDir,
-      turretDir: 0,
+      turretDir,
     };
 
     const kin = computeDifferentialKinematics(vL, vR, GEOMETRY_M.trackSeparationL);
@@ -436,7 +495,13 @@ export class TwinMotionEngine {
       bucketDeg: patch.bucketDeg !== undefined ? Number(patch.bucketDeg) : this._state.joints.bucketDeg,
     };
 
-    this._state.joints = clampJointsSafely(candidate);
+    const clamped = clampJointsSafely(candidate);
+    const turretRad = normalizeAngleRad(clamped.turretDeg * DEG2RAD);
+    this._state.joints = {
+      ...clamped,
+      turretRad,
+      turretDeg: clamped.turretDeg,
+    };
 
     if (patch.trackLeftDeltaM !== undefined && Number.isFinite(Number(patch.trackLeftDeltaM))) {
       this._state.tracks.leftOffsetM = Number(patch.trackLeftDeltaM);
@@ -479,25 +544,33 @@ export class TwinMotionEngine {
     cmd.remainingSec = Math.max(0, cmd.remainingSec - effectiveDt);
     this._state.remainingDurationMs = Math.round(cmd.remainingSec * 1000);
 
-    // 1. Integración de cinemática diferencial de orugas
+    // 1. Integración de cinemática diferencial de orugas (solo códigos 1, 2, 7, 8)
     if (cmd.vL !== 0 || cmd.vR !== 0) {
       this._integrateTracks(cmd.vL, cmd.vR, effectiveDt);
     }
 
-    // 2. Integración coordinada del brazo / pala (5 Alzar / 6 Bajar)
-    let hitMechanicalLimit = false;
-    if (cmd.armDir !== 0) {
-      hitMechanicalLimit = this._integrateArm(cmd.armDir, effectiveDt);
+    // 2. Rotación independiente de plataforma superior turret_pivot (códigos 3 y 4)
+    if (cmd.turretDir !== 0) {
+      this._integrateTurret(cmd.turretDir, this._calibration.turretSpeedRadPerSec, effectiveDt);
     }
 
-    // Auto-detención segura al agotar duración autorizada o alcanzar límite mecánico
-    if (hitMechanicalLimit) {
-      this.stopAll('MECHANICAL_LIMIT');
-    } else if (cmd.remainingSec <= 1e-6) {
+    // 3. Ciclo continuo acoplado por fase del brazo / pala (códigos 5 y 6)
+    if (cmd.armDir !== 0) {
+      this._integrateArm(cmd.armDir, effectiveDt);
+    }
+
+    // Auto-detención segura al agotar duración autorizada
+    if (cmd.remainingSec <= 1e-6) {
       this.stopAll('DURATION_EXPIRED');
     }
 
     return this.getSnapshot();
+  }
+
+  _integrateTurret(turretDir, speedRadPerSec, dt) {
+    const nextRad = normalizeAngleRad(this._state.joints.turretRad + turretDir * speedRadPerSec * dt);
+    this._state.joints.turretRad = nextRad;
+    this._state.joints.turretDeg = nextRad / DEG2RAD;
   }
 
   _integrateTracks(vL, vR, dt) {
@@ -529,30 +602,19 @@ export class TwinMotionEngine {
   }
 
   _integrateArm(armDir, dt) {
-    const boomSpan = JOINT_LIMITS_DEG.boom.max - JOINT_LIMITS_DEG.boom.min;
-    const stickSpan = JOINT_LIMITS_DEG.stick.max - JOINT_LIMITS_DEG.stick.min;
-    const bucketSpan = JOINT_LIMITS_DEG.bucket.max - JOINT_LIMITS_DEG.bucket.min;
+    const nextPhase = normalizePhaseRad(
+      this._state.armCyclePhase + armDir * this._calibration.armCycleSpeedRadPerSec * dt,
+    );
+    this._state.armCyclePhase = nextPhase;
 
-    const dBoom = armDir * this._calibration.armSpeedDegPerSec * dt;
-    const nextBoom = clamp(this._state.joints.boomDeg + dBoom, JOINT_LIMITS_DEG.boom.min, JOINT_LIMITS_DEG.boom.max);
-    const progress = (nextBoom - JOINT_LIMITS_DEG.boom.min) / Math.max(boomSpan, 1e-4);
-
-    // Coordinación realista: al subir boom (progress -> 1), el stick recoge y el cucharón nivela/cierra carga
-    const targetStick = JOINT_LIMITS_DEG.stick.max - progress * stickSpan * 0.85;
-    const targetBucket = JOINT_LIMITS_DEG.bucket.max - progress * bucketSpan * 0.82;
-
-    const clamped = clampJointsSafely({
+    const cycleAngles = computeArmCycleAnglesDeg(nextPhase);
+    this._state.joints = {
+      turretRad: this._state.joints.turretRad,
       turretDeg: this._state.joints.turretDeg,
-      boomDeg: nextBoom,
-      stickDeg: targetStick,
-      bucketDeg: targetBucket,
-    });
-
-    const atUpperLimit = armDir > 0 && clamped.boomDeg >= JOINT_LIMITS_DEG.boom.max - 1e-4;
-    const atLowerLimit = armDir < 0 && clamped.boomDeg <= JOINT_LIMITS_DEG.boom.min + 1e-4;
-
-    this._state.joints = clamped;
-    return atUpperLimit || atLowerLimit;
+      boomDeg: cycleAngles.boomDeg,
+      stickDeg: cycleAngles.stickDeg,
+      bucketDeg: cycleAngles.bucketDeg,
+    };
   }
 
   _stepDemo(cmd, dt) {
@@ -575,12 +637,7 @@ export class TwinMotionEngine {
     }
 
     if (stepSpec.turretDir !== 0) {
-      const nextTurret = clamp(
-        this._state.joints.turretDeg + stepSpec.turretDir * this._calibration.turretDemoSpeedDegPerSec * effectiveDt,
-        -60,
-        60,
-      );
-      this._state.joints.turretDeg = nextTurret;
+      this._integrateTurret(stepSpec.turretDir, this._calibration.turretDemoSpeedDegPerSec * DEG2RAD, effectiveDt);
     }
 
     if (stepSpec.vLScale !== 0 || stepSpec.vRScale !== 0) {
@@ -607,6 +664,7 @@ export class TwinMotionEngine {
     return {
       pose: { ...this._state.pose },
       tracks: { ...this._state.tracks },
+      armCyclePhase: this._state.armCyclePhase,
       joints: { ...this._state.joints },
       aux: { ...this._state.aux },
       activeCode: this._state.activeCode,
