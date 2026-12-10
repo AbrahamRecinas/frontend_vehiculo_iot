@@ -959,8 +959,12 @@ export class ExcavatorDigitalTwinViewer {
     this._textures.treadLeftTex.offset.x = -(tracks.leftOffsetM * treadScale) % 1;
     this._textures.treadRightTex.offset.x = -(tracks.rightOffsetM * treadScale) % 1;
 
-    // 3. Articulaciones jerárquicas (signo: rotación X negativa eleva +Z hacia +Y)
-    this._nodes.turretPivot.rotation.y = joints.turretDeg * DEG2RAD;
+    // 3. Articulaciones jerárquicas:
+    // - turret_pivot: en eje Y vertical (3 derecha < 0 horario desde +Y; 4 izquierda > 0 antihorario desde +Y)
+    // - boom/stick/bucket: rotación X negativa eleva +Z hacia +Y
+    this._nodes.turretPivot.rotation.y = Number.isFinite(joints.turretRad)
+      ? joints.turretRad
+      : joints.turretDeg * DEG2RAD;
     this._nodes.boomPivot.rotation.x = -joints.boomDeg * DEG2RAD;
     this._nodes.stickPivot.rotation.x = -joints.stickDeg * DEG2RAD;
     this._nodes.bucketPivot.rotation.x = -joints.bucketDeg * DEG2RAD;

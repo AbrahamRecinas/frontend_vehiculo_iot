@@ -168,19 +168,20 @@ Sistema de coordenadas derecho en **metros**: plano de apoyo del suelo en `y = 0
 
 ## 4. Mapeo Real de Códigos `MOD-GRUA-12F` (`1–14`)
 
-Cinemática diferencial de orugas:
-- $v = (v_R + v_L) / 2$
-- $\omega = (v_R - v_L) / L$, con $L = 0.034\text{ m}$ (`ω > 0` gira antihorario/izquierda; `ω < 0` gira horario/derecha).
-- Integración continua con paso acotado `dt = Math.min(deltaSec, 0.05)` y duración autorizada acotada (`defaultPulseMs = 850 ms`, `maxPulseMs = 1200 ms`, comandos temporizados hasta `10000 ms` alineados con `MAX_DURACION_SEGURA_MS` del ESP8266).
+Cinemática aplicada al comportamiento físico real de la unidad:
+- **Tracción diferencial de orugas (`1`, `2`, `7`, `8`):** $v = (v_R + v_L) / 2$ y $\omega = (v_R - v_L) / L$, con $L = 0.034\text{ m}$ (`ω > 0` antihorario/izquierda; `ω < 0` horario/derecha).
+- **Giro independiente de plataforma (`3`, `4`):** rota únicamente `turret_pivot` alrededor de `Y` (arrastrando cabina, brazo y pistones, envuelto en `[-π, π]`), manteniendo chasis y orugas inmóviles (`vL = vR = 0`).
+- **Ciclo continuo acoplado de brazo/pala (`5`, `6`):** avanza/retrocede la fase `armCyclePhase ∈ [0, 2π)` acoplando `boom_pivot`, `stick_pivot`, `bucket_pivot` y pistones hidráulicos mediante ondas desfasadas dentro de límites seguros (`y >= 0.002 m`), deteniéndose de inmediato en la pose alcanzada ante `12 · DETENER` o vencimiento de duración autorizada (`defaultPulseMs = 850 ms`, `maxPulseMs = 1200 ms`, temporizados hasta `10000 ms`).
+- **Paso de integración:** `dt = Math.min(deltaSec, 0.05)`.
 
 | Código | Comando real | Articulaciones / Elementos | Signo / Cinemática | Límites / Seguridad | Velocidad por defecto (calibrable) |
 | :---: | --- | --- | --- | --- | --- |
 | `1` | **Avanzar** | `excavator_root`, `track_left`, `track_right` | `vL = +v`, `vR = +v`, `ω = 0` (`+Z`) | Radio `0.48 m`, auto-stop al vencer pulso | `0.065 m/s` |
 | `2` | **Retroceder** | `excavator_root`, `track_left`, `track_right` | `vL = -v`, `vR = -v`, `ω = 0` (`-Z`) | Radio `0.48 m`, auto-stop al vencer pulso | `-0.065 m/s` |
-| `3` | **Girar derecha** | `excavator_root`, `track_left`, `track_right` | `vL = +vt`, `vR = -vt`, `ω < 0` (CW) | Auto-stop al vencer pulso | `vt = 0.024 m/s` (`ω ≈ -1.41 rad/s`) |
-| `4` | **Girar izquierda** | `excavator_root`, `track_left`, `track_right` | `vL = -vt`, `vR = +vt`, `ω > 0` (CCW) | Auto-stop al vencer pulso | `vt = 0.024 m/s` (`ω ≈ +1.41 rad/s`) |
-| `5` | **Alzar pala** | `boom_pivot`, `stick_pivot`, `bucket_pivot`, pistones | Eleva `boom` (`+`), recoge `stick`/`bucket` | `boom [18°, 68°]`, `stick [-118°, -52°]`, `bucket [-75°, 15°]` | `38 °/s` (auto-stop en tope) |
-| `6` | **Bajar pala** | `boom_pivot`, `stick_pivot`, `bucket_pivot`, pistones | Desciende `boom` (`-`), extiende `stick`/`bucket` | Clearance obligatorio `y >= 0.002 m` (nunca atraviesa suelo) | `-38 °/s` (auto-stop en tope) |
+| `3` | **Girar derecha** | **Solo `turret_pivot`** (`cab`, brazo, pistones por jerarquía); `chassis` y orugas inmóviles | Rotación `Y` negativa (horaria vista desde `+Y`), `vL = vR = 0` | Envoltura continua en `[-π, π]`, auto-stop al vencer pulso | `1.35 rad/s` (`≈ 77.3 °/s`) |
+| `4` | **Girar izquierda** | **Solo `turret_pivot`** (`cab`, brazo, pistones por jerarquía); `chassis` y orugas inmóviles | Rotación `Y` positiva (antihoraria vista desde `+Y`), `vL = vR = 0` | Envoltura continua en `[-π, π]`, auto-stop al vencer pulso | `+1.35 rad/s` (`≈ 77.3 °/s`) |
+| `5` | **Alzar pala** | `boom_pivot`, `stick_pivot`, `bucket_pivot`, pistones | Ciclo continuo acoplado `+armCycleSpeed·dt` (`phase ∈ [0, 2π)`) | `boom [18°, 68°]`, `stick [-118°, -52°]`, `bucket [-75°, 15°]`, `y >= 0.002 m`; congela pose al detener/expirar | `2.4 rad/s` (`~2.62 s/ciclo`) |
+| `6` | **Bajar pala** | `boom_pivot`, `stick_pivot`, `bucket_pivot`, pistones | Ciclo continuo acoplado en sentido inverso `-armCycleSpeed·dt` | `boom [18°, 68°]`, `stick [-118°, -52°]`, `bucket [-75°, 15°]`, `y >= 0.002 m`; congela pose al detener/expirar | `-2.4 rad/s` (`~2.62 s/ciclo`) |
 | `7` | **Diagonal derecha** | `excavator_root`, `track_left`, `track_right` | `vL = +v`, `vR = +0.42·v` (`v > 0, ω < 0`) | Auto-stop al vencer pulso | `0.065 / 0.027 m/s` |
 | `8` | **Diagonal izquierda** | `excavator_root`, `track_left`, `track_right` | `vL = +0.42·v`, `vR = +v` (`v > 0, ω > 0`) | Auto-stop al vencer pulso | `0.027 / 0.065 m/s` |
 | `9` | **Luces** | `cab` LED superior emisivo + `PointLight` + haz | Alterna encendido/apagado | Solo activo con unidad energizada (`13`) | Instantáneo |
