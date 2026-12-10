@@ -14,6 +14,12 @@ import { UI } from './ui.js?v=4.3.5';
 import { initAdmin, alEntrarAdmin } from './admin.js?v=4.3.8';
 import { initUserVehicles, cargarMisVehiculosModulo } from './user_vehicles.js?v=4.3.8';
 import {
+  buildPostLoginRedirectUrl,
+  parsePositiveIntId,
+  parseReturnToTarget,
+  SELECTED_VEHICLE_STORAGE_KEY,
+} from '../../js/session-nav.js';
+import {
   initGuestModule,
   cargarCatalogoInvitado,
   iniciarTemporizadorInvitado,
@@ -27,10 +33,16 @@ let joystickController = null;
 let mandoActivo = false;
 let modoControlPreferido = false;
 let vistaActual = 'auth';
+let reRenderGoogleButton = null;
+let pendingReturnToGemelo =
+  typeof window !== 'undefined' && parseReturnToTarget(window.location.search) === 'gemelo';
+let pendingReturnVehicleId =
+  typeof window !== 'undefined'
+    ? parsePositiveIntId(new URLSearchParams(window.location.search).get('vehiculo'))
+    : null;
 
 const getEl = (id) => document.getElementById(id);
 const MONITOREO_MAX_REGISTROS = 10;
-const SELECTED_VEHICLE_STORAGE_KEY = 'iot_selected_vehicle_id';
 
 function saveSelectedVehicleId(vehicleId) {
   const id = Number(vehicleId);
@@ -1229,16 +1241,17 @@ async function seleccionarVehiculoActivo(vehiculo, { conectarWss = true } = {}) 
     STATE.processedAccessoryEvents.clear();
   }
 
+  const bloqueadaAdmin = esUnidadBloqueadaParaAdmin(vehiculo);
   UI.updateVehicleContext({
     id: nuevoId,
     nombre: vehiculo.nombre || '',
-    estadoComercial: vehiculo.estado_comercial || '',
+    estadoComercial: bloqueadaAdmin ? 'Soporte req.' : vehiculo.estado_comercial || '',
   });
   UI.setHardwareStatus(
     vehiculo.dispositivo_conectado === undefined ? null : Boolean(vehiculo.dispositivo_conectado)
   );
 
-  if (esUnidadBloqueadaParaAdmin(vehiculo)) {
+  if (bloqueadaAdmin) {
     wsService.disconnect('Unidad vendida · requiere soporte');
     syncDiagnostics();
     reconstruirMapaComandos([]);
@@ -1304,11 +1317,20 @@ function actualizarNavPills(vistaActiva) {
 
 async function entrarAVista(vista) {
   const rol = auth.getRole();
+  const btnHeaderLogin = getEl('btnHeaderLogin');
+  if (btnHeaderLogin && !auth.isAuthenticated()) {
+    const ocultarLoginHeader = vista === 'auth';
+    btnHeaderLogin.classList.toggle('d-none', ocultarLoginHeader);
+    btnHeaderLogin.hidden = ocultarLoginHeader;
+  }
 
   if (vista === 'auth') {
     vistaActual = 'auth';
     actualizarNavPills('auth');
     UI.setView('auth');
+    if (typeof requestAnimationFrame === 'function') {
+      requestAnimationFrame(() => reRenderGoogleButton?.(true));
+    }
     return;
   }
 
@@ -1402,10 +1424,12 @@ function salirDeMonitor() {
   }
   if (esUnidadBloqueadaParaAdmin(STATE.vehicleInfo)) {
     UI.showToast(
-      'Unidad vendida — requiere autorización temporal de soporte del propietario.',
+      'Unidad vendida — requiere soporte temporal del propietario para control físico. Puedes abrir el Gemelo 3D en modo DEMO.',
       'warning'
     );
-    entrarAVista('admin');
+    if (vistaActual !== 'monitor' && vistaActual !== 'admin') {
+      entrarAVista('admin');
+    }
     return;
   }
   vistaActual = 'control';
@@ -1492,7 +1516,7 @@ async function aplicarEstadoAutenticacion(session, reason = 'boot') {
       vehRes.status === 'fulfilled' && vehRes.value.ok && Array.isArray(vehRes.value.data)
         ? vehRes.value.data
         : [];
-    const savedId = readSelectedVehicleId();
+    const savedId = pendingReturnVehicleId || readSelectedVehicleId();
     const operable =
       (savedId &&
         vehs.find((v) => v.activo && Number(v.id_vehiculo) === savedId)) ||
@@ -1510,6 +1534,17 @@ async function aplicarEstadoAutenticacion(session, reason = 'boot') {
         conectarWss: !esUnidadBloqueadaParaAdmin(operable),
       });
     }
+    if (pendingReturnToGemelo) {
+      pendingReturnToGemelo = false;
+      const targetUrl = buildPostLoginRedirectUrl({
+        search: window.location.search,
+        vehicleId: STATE.vehicleId || savedId,
+      });
+      if (targetUrl) {
+        window.location.assign(targetUrl);
+        return;
+      }
+    }
     return;
   }
 
@@ -1522,13 +1557,24 @@ async function aplicarEstadoAutenticacion(session, reason = 'boot') {
 
     const mis = await cargarMisVehiculosModulo();
     if (mis.length > 0) {
-      const savedId = readSelectedVehicleId();
+      const savedId = pendingReturnVehicleId || readSelectedVehicleId();
       const target = (savedId && mis.find((v) => Number(v.id_vehiculo) === savedId)) || mis[0];
       await seleccionarVehiculoActivo(target);
     } else {
       STATE.vehicleId = null;
       STATE.vehicleInfo = null;
       wsService.disconnect('Sin unidades asignadas');
+    }
+    if (pendingReturnToGemelo) {
+      pendingReturnToGemelo = false;
+      const targetUrl = buildPostLoginRedirectUrl({
+        search: window.location.search,
+        vehicleId: STATE.vehicleId || pendingReturnVehicleId,
+      });
+      if (targetUrl) {
+        window.location.assign(targetUrl);
+        return;
+      }
     }
     return;
   }
@@ -1707,14 +1753,14 @@ function bindAuthEvents() {
       auth.logout();
       STATE.vehicleId = null;
       STATE.vehicleInfo = null;
+      clearSelectedVehicleId();
+      syncGemeloLinks(null);
       STATE.comandosVehiculo = [];
       STATE.fisicoToComandoId.clear();
       UI.syncAuthUi(null);
       UI.setHardwareStatus(null);
       if (UI.elements.vehicleBadge) UI.elements.vehicleBadge.textContent = 'Sin unidad';
-      vistaActual = 'auth';
-      actualizarNavPills('auth');
-      UI.setView('auth');
+      entrarAVista('auth');
       UI.showToast('Sesión cerrada correctamente.', 'info');
     } finally {
       cerrandoSesion = false;
@@ -2210,6 +2256,7 @@ async function inicializarGoogleSignIn() {
       });
     };
 
+    reRenderGoogleButton = renderizarBotonGoogle;
     renderizarBotonGoogle(true);
 
     if (typeof ResizeObserver === 'function' && !wrap.dataset.gisObserverAttached) {

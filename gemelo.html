@@ -8,7 +8,7 @@
     content="default-src 'self'; script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval' https://cdn.jsdelivr.net; style-src 'self' https://cdn.jsdelivr.net; font-src 'self' https://cdn.jsdelivr.net; img-src 'self' data: blob:; media-src 'self' blob:; worker-src 'self' blob:; connect-src 'self' https://grua-abraham.duckdns.org wss://grua-abraham.duckdns.org http://127.0.0.1:8000 ws://127.0.0.1:8000 http://127.0.0.1:8001 https://cdn.jsdelivr.net https://storage.googleapis.com data: blob:; object-src 'none'; base-uri 'self'; form-action 'self';"
   />
   <meta name="description" content="Gemelo Digital 3D articulado (Three.js PBR) y controlador unificado de 4 modalidades para Grúa RC IoT MOD-GRUA-12F." />
-  <meta name="theme-color" content="#070b14" />
+  <meta name="theme-color" content="#0a0f1d" />
   <title>Gemelo Digital 3D · Grúa RC IoT (5.4)</title>
   <link rel="icon" type="image/svg+xml" href="./assets/icons/favicon.svg" />
   <link
@@ -17,7 +17,11 @@
     integrity="sha384-QWTKZyjpPEjISv5WaRU9OFeRpok6YctnYmDr5pNlyT2bRjXh0JMhjY6hW+ALEwIH"
     crossorigin="anonymous"
   />
-  <link rel="stylesheet" href="./css/twin.css?v=5.4.1" />
+  <link
+    rel="stylesheet"
+    href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css"
+  />
+  <link rel="stylesheet" href="./css/twin.css?v=5.4.2" />
   <script type="importmap">
     {
       "imports": {
@@ -29,54 +33,59 @@
 </head>
 <body>
   <div class="app-shell">
-    <!-- Cabecera compacta -->
+    <!-- Cabecera unificada de 2 franjas compactas (<= 1 fila util + 1 tira estado) -->
     <header class="twin-header">
-      <div class="header-grid">
+      <div class="header-top-row">
         <div class="brand-block">
-          <a href="./index.html" class="btn btn-sm btn-outline-light fw-semibold text-nowrap" id="btnBackPlatform" title="Volver a la plataforma principal">← Plataforma</a>
+          <a href="./index.html" class="btn btn-sm btn-outline-light fw-semibold text-nowrap btn-back-platform" id="btnBackPlatform" title="Volver a la plataforma principal">
+            <i class="bi bi-arrow-left" aria-hidden="true"></i><span class="ms-1">Plataforma</span>
+          </a>
           <img src="./assets/icons/favicon.svg" alt="" class="brand-icon" />
-          <div>
-            <h1 class="brand-title">Gemelo Digital 3D · Grúa RC IoT</h1>
-            <span class="brand-sub" id="headerVehicleLabel">Unidad #1 · MOD-GRUA-12F (1:64)</span>
+          <div class="brand-text min-w-0">
+            <h1 class="brand-title text-truncate">Gemelo Digital 3D</h1>
+            <span class="brand-sub text-truncate" id="headerVehicleLabel">Unidad #1 · MOD-GRUA-12F (1:64)</span>
           </div>
         </div>
 
-        <div class="mode-cluster" role="group" aria-label="Modo de operación y armado">
-          <div class="segmented-control" role="radiogroup" aria-label="Modo DEMO o REAL">
-            <button type="button" class="segmented-btn active" id="btnModeDemo" data-mode="DEMO" aria-pressed="true">DEMO</button>
-            <button type="button" class="segmented-btn" id="btnModeReal" data-mode="REAL" aria-pressed="false">REAL</button>
+        <div class="header-controls">
+          <div class="mode-cluster" role="group" aria-label="Modo de operación y armado">
+            <div class="segmented-control" role="radiogroup" aria-label="Modo DEMO o REAL">
+              <button type="button" class="segmented-btn active" id="btnModeDemo" data-mode="DEMO" aria-pressed="true">DEMO</button>
+              <button type="button" class="segmented-btn" id="btnModeReal" data-mode="REAL" aria-pressed="false">REAL</button>
+            </div>
+            <button type="button" class="btn-arm d-none" id="btnArmToggle" aria-pressed="false">DESARMADO · Armar</button>
           </div>
-          <button type="button" class="btn-arm d-none" id="btnArmToggle" aria-pressed="false">DESARMADO · Armar</button>
-        </div>
 
-        <div class="status-pills" aria-label="Estado de servicios reales">
-          <span class="status-pill" id="pillSession" title="Estado de sesión compartida (iot_jwt_session_v43)"><span class="status-dot"></span><strong id="pillSessionText">Visitante (DEMO)</strong></span>
-          <span class="status-pill warn d-none" id="pillGuestTimer" title="Tiempo restante de reserva de invitado"><span class="status-dot"></span><span>Prueba: </span><strong id="pillGuestTimerText">00:00</strong></span>
-          <span class="status-pill" id="pillApi" title="GET /api/health"><span class="status-dot"></span><span>API AWS: </span><strong id="pillApiText">Comprobando</strong></span>
-          <span class="status-pill" id="pillRds" title="Diagnóstico Amazon RDS"><span class="status-dot"></span><span>RDS: </span><strong id="pillRdsText">Sin verificar</strong></span>
-          <span class="status-pill" id="pillWss" title="WSS /ws/vehiculo/{id}"><span class="status-dot"></span><span>WSS: </span><strong id="pillWssText">Desconectado</strong></span>
-          <span class="status-pill" id="pillIa" title="GET /voice/health"><span class="status-dot"></span><span>IA: </span><strong id="pillIaText">Comprobando</strong></span>
-        </div>
-
-        <div class="d-flex align-items-center gap-2">
           <button
             type="button"
             class="btn-emergency-stop"
             id="btnEmergencyStop"
             title="Paro prioritario inmediato (Atajos: Espacio o Esc)"
           >
-            ■ DETENER (12)
+            <i class="bi bi-octagon-fill me-1" aria-hidden="true"></i><span>DETENER (12)</span>
           </button>
           <button
             type="button"
-            class="btn btn-sm btn-outline-info fw-semibold"
+            class="btn btn-sm btn-outline-info fw-semibold text-nowrap btn-tech-panel"
+            id="btnOpenTechPanel"
             data-bs-toggle="offcanvas"
             data-bs-target="#techPanelOffcanvas"
             aria-controls="techPanelOffcanvas"
+            title="Abrir panel técnico, articulaciones y consola"
           >
-            Panel técnico
+            <i class="bi bi-sliders2 me-1" aria-hidden="true"></i><span>Panel</span>
           </button>
         </div>
+      </div>
+
+      <!-- Tira compacta de estado (1 línea) -->
+      <div class="twin-connectivity-strip" aria-label="Estado de sesión y servicios reales">
+        <span class="status-pill" id="pillSession" title="Estado de sesión compartida (iot_jwt_session_v43)"><span class="status-dot"></span><strong id="pillSessionText">Visitante (DEMO)</strong></span>
+        <span class="status-pill warn d-none" id="pillGuestTimer" title="Tiempo restante de reserva de invitado"><span class="status-dot"></span><span>Prueba: </span><strong id="pillGuestTimerText">00:00</strong></span>
+        <span class="status-pill" id="pillApi" title="GET /api/health"><span class="status-dot"></span><span>API AWS: </span><strong id="pillApiText">Comprobando</strong></span>
+        <span class="status-pill" id="pillRds" title="Diagnóstico Amazon RDS"><span class="status-dot"></span><span>RDS: </span><strong id="pillRdsText">Sin verificar</strong></span>
+        <span class="status-pill" id="pillWss" title="WSS /ws/vehiculo/{id}"><span class="status-dot"></span><span>WSS: </span><strong id="pillWssText">Desconectado</strong></span>
+        <span class="status-pill" id="pillIa" title="GET /voice/health"><span class="status-dot"></span><span>IA: </span><strong id="pillIaText">Comprobando</strong></span>
       </div>
     </header>
 
@@ -89,9 +98,9 @@
             <button type="button" class="cam-btn active" data-cam="iso45">45°</button>
             <button type="button" class="cam-btn" data-cam="front">Frente</button>
             <button type="button" class="cam-btn" data-cam="back">Atrás</button>
-            <button type="button" class="cam-btn" data-cam="left">Izquierda</button>
-            <button type="button" class="cam-btn" data-cam="right">Derecha</button>
-            <button type="button" class="cam-btn" data-cam="top">Superior</button>
+            <button type="button" class="cam-btn" data-cam="left">Izq.</button>
+            <button type="button" class="cam-btn" data-cam="right">Der.</button>
+            <button type="button" class="cam-btn" data-cam="top">Sup.</button>
           </div>
           <div class="d-flex align-items-center gap-1 flex-wrap">
             <button
@@ -100,10 +109,10 @@
               id="btnResetCamera"
               title="Reset visual — no afecta al vehículo físico"
             >
-              Restablecer vista (solo cámara)
+              <i class="bi bi-arrow-counterclockwise me-1" aria-hidden="true"></i><span class="d-none d-md-inline">Restablecer vista (solo cámara)</span><span class="d-md-none">Cámara</span>
             </button>
             <button type="button" class="cam-btn" id="btnFullscreen" title="Alternar pantalla completa del visor 3D">
-              Pantalla completa
+              <i class="bi bi-fullscreen" aria-hidden="true"></i><span class="d-none d-sm-inline ms-1">Pantalla completa</span>
             </button>
           </div>
         </div>
@@ -117,22 +126,22 @@
             </div>
           </div>
           <div class="viewer-overlay-bottom">
-            <span class="overlay-badge" id="badgeMotionState">Estado: Detener (12) · Orugas 0.00 m/s</span>
-            <span class="overlay-badge" id="badgeViewerHealth">Cargando modelo 3D...</span>
+            <span class="overlay-badge" id="badgeMotionState">Estado: Detener (12) · v=0.000 m/s</span>
+            <span class="overlay-badge d-none d-sm-inline-flex" id="badgeViewerHealth">Cargando modelo 3D...</span>
           </div>
         </div>
 
         <div class="viewer-status-bar">
           <div class="lifecycle-steps" aria-label="Etapas de sincronización">
             <span class="stage-chip" id="stageSolicitado">Solicitado</span>
-            <span>→</span>
+            <span class="stage-arrow" aria-hidden="true">→</span>
             <span class="stage-chip" id="stageAceptado">Aceptado HTTP</span>
-            <span>→</span>
-            <span class="stage-chip" id="stageWss">Evento WSS recibido</span>
-            <span>→</span>
-            <span class="stage-chip active" id="stagePose">Pose estimada (sin sensores)</span>
+            <span class="stage-arrow" aria-hidden="true">→</span>
+            <span class="stage-chip" id="stageWss">Evento WSS</span>
+            <span class="stage-arrow" aria-hidden="true">→</span>
+            <span class="stage-chip active" id="stagePose">Pose estimada</span>
           </div>
-          <span class="text-secondary" id="poseCoordsText">X: 0.000 m · Z: 0.000 m · Rumbo: 0°</span>
+          <span class="text-secondary small text-nowrap" id="poseCoordsText">X: 0.000 m · Z: 0.000 m · 0°</span>
         </div>
       </section>
 
@@ -141,13 +150,13 @@
         <div>
           <div class="d-flex justify-content-between align-items-center mb-1">
             <span class="small fw-bold text-uppercase text-info">Modalidad activa (exclusiva)</span>
-            <span class="badge text-bg-dark border border-secondary" id="activeModalityBadge">Joystick (4.1)</span>
+            <span class="badge text-bg-dark border border-secondary" id="activeModalityBadge">Mando / Joystick (4.1)</span>
           </div>
           <div class="modality-tabs" role="tablist" aria-label="Selector de modalidad de entrada">
-            <button type="button" class="modality-tab active" data-modality="joystick" role="tab" aria-selected="true">Joystick</button>
-            <button type="button" class="modality-tab" data-modality="vision" role="tab" aria-selected="false">Visión</button>
-            <button type="button" class="modality-tab" data-modality="sensors" role="tab" aria-selected="false">Sensores</button>
-            <button type="button" class="modality-tab" data-modality="voice" role="tab" aria-selected="false">Voz IA</button>
+            <button type="button" class="modality-tab active" data-modality="joystick" role="tab" aria-selected="true"><i class="bi bi-controller me-1" aria-hidden="true"></i>Joystick</button>
+            <button type="button" class="modality-tab" data-modality="vision" role="tab" aria-selected="false"><i class="bi bi-camera-video me-1" aria-hidden="true"></i>Visión</button>
+            <button type="button" class="modality-tab" data-modality="sensors" role="tab" aria-selected="false"><i class="bi bi-phone-vibrate me-1" aria-hidden="true"></i>Sensores</button>
+            <button type="button" class="modality-tab" data-modality="voice" role="tab" aria-selected="false"><i class="bi bi-mic me-1" aria-hidden="true"></i>Voz IA</button>
           </div>
         </div>
 
@@ -157,33 +166,33 @@
           <a href="./index.html" class="alert-link text-warning ms-1">Volver a Exhibición</a>
         </div>
 
-        <!-- Modalidad 1: Joystick / Botonera táctil (4.1) -->
+        <!-- Modalidad 1: Mando / Joystick y Botonera táctil (4.1 integrado) -->
         <section class="modality-pane active" id="pane-joystick" aria-label="Modalidad Joystick y Botonera táctil">
           <div class="small text-secondary">
-            Mantén pulsado para mover o usa teclado (<kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> / Flechas / <kbd>Q</kbd><kbd>E</kbd> pala). Al soltar se emite <strong>DETENER (12)</strong>.
+            Mantén pulsado para mover o usa teclado (<kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> / Flechas / <kbd>Q</kbd><kbd>E</kbd>). Al soltar emite <strong>DETENER (12)</strong>.
           </div>
 
           <div class="dpad-grid" role="group" aria-label="Tracción y dirección">
-            <button type="button" class="ctrl-btn" data-cmd="8" data-hold="true">↖ Diagonal izq.<small>Cód. 8</small></button>
-            <button type="button" class="ctrl-btn" data-cmd="1" data-hold="true">↑ Avanzar<small>Cód. 1</small></button>
-            <button type="button" class="ctrl-btn" data-cmd="7" data-hold="true">↗ Diagonal der.<small>Cód. 7</small></button>
+            <button type="button" class="ctrl-btn" data-cmd="8" data-hold="true"><i class="bi bi-arrow-up-left" aria-hidden="true"></i> Diagonal izq.<small>Cód. 8</small></button>
+            <button type="button" class="ctrl-btn" data-cmd="1" data-hold="true"><i class="bi bi-arrow-up" aria-hidden="true"></i> Avanzar<small>Cód. 1</small></button>
+            <button type="button" class="ctrl-btn" data-cmd="7" data-hold="true"><i class="bi bi-arrow-up-right" aria-hidden="true"></i> Diagonal der.<small>Cód. 7</small></button>
 
-            <button type="button" class="ctrl-btn" data-cmd="4" data-hold="true">↺ Girar izq.<small>Cód. 4</small></button>
-            <button type="button" class="ctrl-btn stop-center" data-cmd="12">■ DETENER<small>Cód. 12</small></button>
-            <button type="button" class="ctrl-btn" data-cmd="3" data-hold="true">↻ Girar der.<small>Cód. 3</small></button>
+            <button type="button" class="ctrl-btn" data-cmd="4" data-hold="true"><i class="bi bi-arrow-counterclockwise" aria-hidden="true"></i> Girar izq.<small>Cód. 4</small></button>
+            <button type="button" class="ctrl-btn stop-center" data-cmd="12"><i class="bi bi-stop-circle-fill" aria-hidden="true"></i> DETENER<small>Cód. 12</small></button>
+            <button type="button" class="ctrl-btn" data-cmd="3" data-hold="true"><i class="bi bi-arrow-clockwise" aria-hidden="true"></i> Girar der.<small>Cód. 3</small></button>
 
-            <button type="button" class="ctrl-btn" data-cmd="5" data-hold="true">▲ Alzar pala<small>Cód. 5</small></button>
-            <button type="button" class="ctrl-btn" data-cmd="2" data-hold="true">↓ Retroceder<small>Cód. 2</small></button>
-            <button type="button" class="ctrl-btn" data-cmd="6" data-hold="true">▼ Bajar pala<small>Cód. 6</small></button>
+            <button type="button" class="ctrl-btn" data-cmd="5" data-hold="true"><i class="bi bi-arrow-bar-up" aria-hidden="true"></i> Alzar pala<small>Cód. 5</small></button>
+            <button type="button" class="ctrl-btn" data-cmd="2" data-hold="true"><i class="bi bi-arrow-down" aria-hidden="true"></i> Retroceder<small>Cód. 2</small></button>
+            <button type="button" class="ctrl-btn" data-cmd="6" data-hold="true"><i class="bi bi-arrow-bar-down" aria-hidden="true"></i> Bajar pala<small>Cód. 6</small></button>
           </div>
 
           <div class="aux-grid" role="group" aria-label="Funciones auxiliares y energía">
-            <button type="button" class="ctrl-btn" data-cmd="9">💡 Luces LED<small>Cód. 9</small></button>
-            <button type="button" class="ctrl-btn" data-cmd="10">🔊 Sonido<small>Cód. 10</small></button>
-            <button type="button" class="ctrl-btn" data-cmd="11">▶ Demo fábrica<small>Cód. 11</small></button>
-            <button type="button" class="ctrl-btn" data-cmd="13">⚡ Encender<small>Cód. 13</small></button>
-            <button type="button" class="ctrl-btn" data-cmd="14">⏻ Apagar<small>Cód. 14</small></button>
-            <button type="button" class="ctrl-btn" id="btnQuickResetPose" title="Solo reinicia la pose del simulador local">↺ Reset pose visual<small>Solo simulador</small></button>
+            <button type="button" class="ctrl-btn" data-cmd="9"><span><i class="bi bi-lightbulb me-1" aria-hidden="true"></i>Luces LED</span><small>Cód. 9</small></button>
+            <button type="button" class="ctrl-btn" data-cmd="10"><span><i class="bi bi-megaphone me-1" aria-hidden="true"></i>Sonido</span><small>Cód. 10</small></button>
+            <button type="button" class="ctrl-btn" data-cmd="11"><span><i class="bi bi-play-circle me-1" aria-hidden="true"></i>Demo fábrica</span><small>Cód. 11</small></button>
+            <button type="button" class="ctrl-btn" data-cmd="13"><span><i class="bi bi-lightning-charge me-1" aria-hidden="true"></i>Encender</span><small>Cód. 13</small></button>
+            <button type="button" class="ctrl-btn" data-cmd="14"><span><i class="bi bi-power me-1" aria-hidden="true"></i>Apagar</span><small>Cód. 14</small></button>
+            <button type="button" class="ctrl-btn" id="btnQuickResetPose" title="Solo reinicia la pose del simulador local"><span><i class="bi bi-arrow-repeat me-1" aria-hidden="true"></i>Reset pose</span><small>Solo simulador</small></button>
           </div>
         </section>
 
@@ -191,9 +200,9 @@
         <section class="modality-pane" id="pane-vision" aria-label="Modalidad Visión por Computadora">
           <div class="d-flex justify-content-between align-items-center gap-2 flex-wrap">
             <div class="d-flex gap-1">
-              <button type="button" class="btn btn-sm btn-info fw-semibold" id="btnCvStart">Iniciar cámara</button>
-              <button type="button" class="btn btn-sm btn-outline-secondary" id="btnCvStop" disabled>Detener</button>
-              <button type="button" class="btn btn-sm btn-outline-warning" id="btnCvCalibrate" disabled>Calibrar neutral</button>
+              <button type="button" class="btn btn-sm btn-info fw-semibold" id="btnCvStart"><i class="bi bi-camera-video me-1" aria-hidden="true"></i>Iniciar cámara</button>
+              <button type="button" class="btn btn-sm btn-outline-light" id="btnCvStop" disabled>Detener</button>
+              <button type="button" class="btn btn-sm btn-outline-warning" id="btnCvCalibrate" disabled>Calibrar</button>
             </div>
             <select class="form-select form-select-sm form-select-dark w-auto" id="cvHandMode" aria-label="Modo de manos">
               <option value="two_hands">2 Manos</option>
@@ -224,8 +233,8 @@
         <!-- Modalidad 3: Sensores Inerciales (5.2) -->
         <section class="modality-pane" id="pane-sensors" aria-label="Modalidad Sensores Inerciales">
           <div class="d-flex gap-1 flex-wrap">
-            <button type="button" class="btn btn-sm btn-info fw-semibold" id="btnSensorsStart">Activar sensores</button>
-            <button type="button" class="btn btn-sm btn-outline-secondary" id="btnSensorsStop" disabled>Desactivar</button>
+            <button type="button" class="btn btn-sm btn-info fw-semibold" id="btnSensorsStart"><i class="bi bi-phone-vibrate me-1" aria-hidden="true"></i>Activar sensores</button>
+            <button type="button" class="btn btn-sm btn-outline-light" id="btnSensorsStop" disabled>Desactivar</button>
             <button type="button" class="btn btn-sm btn-outline-warning" id="btnSensorsCalibrate">Calibrar neutral</button>
           </div>
 
@@ -266,9 +275,9 @@
               <output id="simAlphaVal">0°</output>
             </div>
             <div class="d-flex gap-1 flex-wrap">
-              <button type="button" class="btn btn-xs btn-outline-info btn-sm" id="btnSimShakeUp">Sacudida ↑ (Alzar 5)</button>
-              <button type="button" class="btn btn-xs btn-outline-info btn-sm" id="btnSimShakeDown">Sacudida ↓ (Bajar 6)</button>
-              <button type="button" class="btn btn-xs btn-outline-secondary btn-sm" id="btnSimNeutral">Centrar</button>
+              <button type="button" class="btn btn-outline-info btn-sm" id="btnSimShakeUp">Sacudida ↑ (Alzar 5)</button>
+              <button type="button" class="btn btn-outline-info btn-sm" id="btnSimShakeDown">Sacudida ↓ (Bajar 6)</button>
+              <button type="button" class="btn btn-outline-light btn-sm" id="btnSimNeutral">Centrar</button>
             </div>
           </div>
         </section>
@@ -277,8 +286,8 @@
         <section class="modality-pane" id="pane-voice" aria-label="Modalidad Voz IA con confirmación obligatoria">
           <div class="d-flex justify-content-between align-items-center gap-2 flex-wrap">
             <div class="d-flex gap-1">
-              <button type="button" class="btn btn-sm btn-info fw-semibold" id="btnVoiceRecord">🎤 Grabar voz (máx. 8 s)</button>
-              <button type="button" class="btn btn-sm btn-outline-danger d-none" id="btnVoiceStopRecord">Detener y enviar</button>
+              <button type="button" class="btn btn-sm btn-info fw-semibold" id="btnVoiceRecord"><i class="bi bi-mic-fill me-1" aria-hidden="true"></i>Grabar voz (máx. 8 s)</button>
+              <button type="button" class="btn btn-sm btn-outline-danger d-none" id="btnVoiceStopRecord"><i class="bi bi-stop-fill me-1" aria-hidden="true"></i>Detener y enviar</button>
             </div>
             <select class="form-select form-select-sm form-select-dark w-auto" id="voiceProvider" aria-label="Proveedor IA">
               <option value="groq">Groq</option>
@@ -316,7 +325,7 @@
       </aside>
     </main>
 
-    <!-- Panel técnico / Offcanvas -->
+    <!-- Panel técnico / Offcanvas organizado en Acordeón Bootstrap (SIN login duplicado) -->
     <div
       class="offcanvas offcanvas-end offcanvas-dark"
       tabindex="-1"
@@ -324,120 +333,156 @@
       aria-labelledby="techPanelLabel"
     >
       <div class="offcanvas-header border-bottom border-secondary-subtle">
-        <h2 class="offcanvas-title fs-6 fw-bold" id="techPanelLabel">Panel Técnico · Conexión, Calibración y Consola</h2>
+        <h2 class="offcanvas-title fs-6 fw-bold" id="techPanelLabel"><i class="bi bi-sliders2 me-1 text-info" aria-hidden="true"></i>Panel Técnico</h2>
         <button type="button" class="btn-close btn-close-white" data-bs-dismiss="offcanvas" aria-label="Cerrar"></button>
       </div>
-      <div class="offcanvas-body d-flex flex-column gap-3">
-        <!-- Aviso de seguridad física -->
-        <div class="safety-banner">
-          <strong>Seguridad para modo REAL:</strong> Antes de armar sobre hardware físico verifica el watchdog de seguridad del ESP8266 (<code>MAX_DURACION_SEGURA_MS = 10 s</code>), área libre de obstáculos y parada física local accesible.
+      <div class="offcanvas-body">
+        <div class="accordion accordion-flush twin-accordion" id="techAccordion">
+          <!-- Sección 1: Sesión y Conexión (abierta por defecto) -->
+          <div class="accordion-item">
+            <h3 class="accordion-header">
+              <button class="accordion-button" type="button" data-bs-toggle="collapse" data-bs-target="#accSession" aria-expanded="true" aria-controls="accSession">
+                <i class="bi bi-shield-check me-2 text-info" aria-hidden="true"></i>Sesión y Conexión
+              </button>
+            </h3>
+            <div id="accSession" class="accordion-collapse collapse show" data-bs-parent="#techAccordion">
+              <div class="accordion-body d-flex flex-column gap-2">
+                <!-- Estado ANON: enlace al login único de la plataforma -->
+                <div id="anonLoginPrompt" class="border border-secondary-subtle rounded p-2 bg-black bg-opacity-25">
+                  <div class="small text-secondary mb-2">
+                    Estás en <strong>Modo DEMO (Visitante)</strong> sin credenciales. Para operar en modo <strong>REAL</strong> o consultar <strong>Voz IA</strong> en servidor, inicia sesión en la plataforma:
+                  </div>
+                  <a id="btnGemeloGoLogin" href="./index.html?returnTo=gemelo" class="btn btn-sm btn-info fw-semibold w-100">
+                    <i class="bi bi-box-arrow-in-right me-1" aria-hidden="true"></i>Iniciar sesión en la Plataforma
+                  </a>
+                </div>
+
+                <!-- Estado autenticado (ADMIN / USUARIO / INVITADO) -->
+                <div id="authSessionSummary" class="border border-success-subtle rounded p-2 bg-black bg-opacity-25 d-none">
+                  <div class="d-flex justify-content-between align-items-center gap-2 mb-1">
+                    <span class="badge text-bg-success text-truncate" id="authUserBadge">Sesión activa</span>
+                    <button type="button" class="btn btn-sm btn-outline-danger py-0 px-2" id="btnLogout">
+                      <i class="bi bi-box-arrow-right me-1" aria-hidden="true"></i>Cerrar sesión
+                    </button>
+                  </div>
+                  <div class="small text-secondary" id="authWssStatusText">Canal WSS listo para conectar.</div>
+                </div>
+
+                <!-- Selector de vehículo y WSS -->
+                <div class="border border-secondary-subtle rounded p-2">
+                  <label for="vehicleSelect" class="small fw-semibold mb-1 d-block">Vehículo y canal WSS</label>
+                  <div class="d-flex gap-2 align-items-center mb-1">
+                    <select class="form-select form-select-sm form-select-dark" id="vehicleSelect" aria-label="Vehículo activo">
+                      <option value="1">ID #1 · Grúa RC IoT (MOD-GRUA-12F)</option>
+                    </select>
+                    <button type="button" class="btn btn-sm btn-outline-info text-nowrap" id="btnReconnectWss">Reconectar</button>
+                  </div>
+                  <div class="small text-secondary text-break" id="wssUrlDisplay">WSS: wss://grua-abraham.duckdns.org/ws/vehiculo/1</div>
+                </div>
+
+                <!-- Aviso de seguridad física para modo REAL -->
+                <div class="safety-banner" id="realSafetyNotice">
+                  <strong>Seguridad en modo REAL:</strong> Antes de armar sobre hardware físico verifica el watchdog ESP8266 (<code>MAX_DURACION_SEGURA_MS = 10 s</code>), área libre y parada física local.
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Sección 2: Probador manual de articulaciones (Solo DEMO) -->
+          <div class="accordion-item" id="manualJointsSection">
+            <h3 class="accordion-header">
+              <button class="accordion-button collapsed" type="button" data-bs-toggle="collapse" data-bs-target="#accJoints" aria-expanded="false" aria-controls="accJoints">
+                <i class="bi bi-tools me-2 text-info" aria-hidden="true"></i>Articulaciones
+                <span class="badge text-bg-info ms-auto me-2" id="manualJointsBadge">Solo DEMO</span>
+              </button>
+            </h3>
+            <div id="accJoints" class="accordion-collapse collapse" data-bs-parent="#techAccordion">
+              <div class="accordion-body d-flex flex-column gap-1">
+                <div class="joint-slider-row">
+                  <label for="jointTurret">turret_pivot</label>
+                  <input type="range" id="jointTurret" min="-180" max="180" value="0" step="1" class="form-range" />
+                  <output id="jointTurretVal">0°</output>
+                </div>
+                <div class="joint-slider-row">
+                  <label for="jointBoom">boom_pivot</label>
+                  <input type="range" id="jointBoom" min="18" max="68" value="42" step="1" class="form-range" />
+                  <output id="jointBoomVal">42°</output>
+                </div>
+                <div class="joint-slider-row">
+                  <label for="jointStick">stick_pivot</label>
+                  <input type="range" id="jointStick" min="-118" max="-52" value="-86" step="1" class="form-range" />
+                  <output id="jointStickVal">-86°</output>
+                </div>
+                <div class="joint-slider-row">
+                  <label for="jointBucket">bucket_pivot</label>
+                  <input type="range" id="jointBucket" min="-75" max="15" value="-32" step="1" class="form-range" />
+                  <output id="jointBucketVal">-32°</output>
+                </div>
+                <div class="joint-slider-row">
+                  <label for="jointTrackL">track_left (m)</label>
+                  <input type="range" id="jointTrackL" min="-0.20" max="0.20" value="0" step="0.005" class="form-range" />
+                  <output id="jointTrackLVal">0.00</output>
+                </div>
+                <div class="joint-slider-row">
+                  <label for="jointTrackR">track_right (m)</label>
+                  <input type="range" id="jointTrackR" min="-0.20" max="0.20" value="0" step="0.005" class="form-range" />
+                  <output id="jointTrackRVal">0.00</output>
+                </div>
+                <button type="button" class="btn btn-sm btn-outline-light w-100 mt-2" id="btnResetPosePanel">Restablecer pose visual (solo simulador)</button>
+              </div>
+            </div>
+          </div>
+
+          <!-- Sección 3: Calibración cinemática -->
+          <div class="accordion-item">
+            <h3 class="accordion-header">
+              <button class="accordion-button collapsed" type="button" data-bs-toggle="collapse" data-bs-target="#accCalibration" aria-expanded="false" aria-controls="accCalibration">
+                <i class="bi bi-speedometer2 me-2 text-info" aria-hidden="true"></i>Calibración del Gemelo 3D
+              </button>
+            </h3>
+            <div id="accCalibration" class="accordion-collapse collapse" data-bs-parent="#techAccordion">
+              <div class="accordion-body d-flex flex-column gap-1">
+                <div class="joint-slider-row">
+                  <label for="calLinear">Vel. lineal (m/s)</label>
+                  <input type="range" id="calLinear" min="0.02" max="0.16" value="0.065" step="0.005" class="form-range" />
+                  <output id="calLinearVal">0.065</output>
+                </div>
+                <div class="joint-slider-row">
+                  <label for="calTurn">Vel. giro (m/s)</label>
+                  <input type="range" id="calTurn" min="0.01" max="0.08" value="0.024" step="0.002" class="form-range" />
+                  <output id="calTurnVal">0.024</output>
+                </div>
+                <div class="joint-slider-row">
+                  <label for="calArm">Vel. brazo (°/s)</label>
+                  <input type="range" id="calArm" min="15" max="75" value="38" step="1" class="form-range" />
+                  <output id="calArmVal">38°</output>
+                </div>
+                <div class="joint-slider-row">
+                  <label for="calPulse">Pulso máx. (ms)</label>
+                  <input type="range" id="calPulse" min="500" max="1200" value="850" step="50" class="form-range" />
+                  <output id="calPulseVal">850</output>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Sección 4: Consola de eventos -->
+          <div class="accordion-item">
+            <h3 class="accordion-header">
+              <button class="accordion-button collapsed" type="button" data-bs-toggle="collapse" data-bs-target="#accConsole" aria-expanded="false" aria-controls="accConsole">
+                <i class="bi bi-terminal me-2 text-info" aria-hidden="true"></i>Consola de eventos
+              </button>
+            </h3>
+            <div id="accConsole" class="accordion-collapse collapse" data-bs-parent="#techAccordion">
+              <div class="accordion-body">
+                <div class="d-flex justify-content-end mb-2">
+                  <button type="button" class="btn btn-sm btn-outline-light py-0 px-2" id="btnClearConsole">Limpiar</button>
+                </div>
+                <div class="console-box" id="eventConsole" role="log" aria-live="polite"></div>
+              </div>
+            </div>
+          </div>
         </div>
-
-        <!-- Sesión JWT AWS -->
-        <section class="border border-secondary-subtle rounded p-2">
-          <div class="d-flex justify-content-between align-items-center mb-2">
-            <h3 class="fs-6 fw-bold mb-0">Sesión JWT (API AWS)</h3>
-            <span class="badge text-bg-secondary" id="authUserBadge">Sin sesión</span>
-          </div>
-          <form id="loginForm" class="d-flex flex-column gap-2">
-            <input type="email" class="form-control form-control-sm form-control-dark" id="loginEmail" placeholder="Correo electrónico" autocomplete="username" required />
-            <input type="password" class="form-control form-control-sm form-control-dark" id="loginPassword" placeholder="Contraseña" autocomplete="current-password" required />
-            <div class="d-flex gap-2">
-              <button type="submit" class="btn btn-sm btn-info fw-semibold flex-fill" id="btnLoginSubmit">Iniciar sesión</button>
-              <button type="button" class="btn btn-sm btn-outline-danger d-none" id="btnLogout">Salir</button>
-            </div>
-          </form>
-          <div class="small text-secondary mt-1" id="loginFeedback">Necesaria para modo REAL, WSS autenticado y Voz IA.</div>
-        </section>
-
-        <!-- Selector de vehículo -->
-        <section class="border border-secondary-subtle rounded p-2">
-          <h3 class="fs-6 fw-bold mb-2">Vehículo y canal WSS</h3>
-          <div class="d-flex gap-2 align-items-center mb-2">
-            <select class="form-select form-select-sm form-select-dark" id="vehicleSelect" aria-label="Vehículo activo">
-              <option value="1">ID #1 · Grúa RC IoT (MOD-GRUA-12F)</option>
-            </select>
-            <button type="button" class="btn btn-sm btn-outline-info text-nowrap" id="btnReconnectWss">Reconectar WSS</button>
-          </div>
-          <div class="small text-secondary" id="wssUrlDisplay">WSS: wss://grua-abraham.duckdns.org/ws/vehiculo/1</div>
-        </section>
-
-        <!-- Probador manual de articulaciones (Solo DEMO) -->
-        <section class="border border-secondary-subtle rounded p-2" id="manualJointsSection">
-          <div class="d-flex justify-content-between align-items-center mb-2">
-            <h3 class="fs-6 fw-bold mb-0">Probador de articulaciones</h3>
-            <span class="badge text-bg-info" id="manualJointsBadge">Solo DEMO</span>
-          </div>
-          <div class="d-flex flex-column gap-1">
-            <div class="joint-slider-row">
-              <label for="jointTurret">turret_pivot</label>
-              <input type="range" id="jointTurret" min="-180" max="180" value="0" step="1" class="form-range" />
-              <output id="jointTurretVal">0°</output>
-            </div>
-            <div class="joint-slider-row">
-              <label for="jointBoom">boom_pivot</label>
-              <input type="range" id="jointBoom" min="18" max="68" value="42" step="1" class="form-range" />
-              <output id="jointBoomVal">42°</output>
-            </div>
-            <div class="joint-slider-row">
-              <label for="jointStick">stick_pivot</label>
-              <input type="range" id="jointStick" min="-118" max="-52" value="-86" step="1" class="form-range" />
-              <output id="jointStickVal">-86°</output>
-            </div>
-            <div class="joint-slider-row">
-              <label for="jointBucket">bucket_pivot</label>
-              <input type="range" id="jointBucket" min="-75" max="15" value="-32" step="1" class="form-range" />
-              <output id="jointBucketVal">-32°</output>
-            </div>
-            <div class="joint-slider-row">
-              <label for="jointTrackL">track_left (m)</label>
-              <input type="range" id="jointTrackL" min="-0.20" max="0.20" value="0" step="0.005" class="form-range" />
-              <output id="jointTrackLVal">0.00</output>
-            </div>
-            <div class="joint-slider-row">
-              <label for="jointTrackR">track_right (m)</label>
-              <input type="range" id="jointTrackR" min="-0.20" max="0.20" value="0" step="0.005" class="form-range" />
-              <output id="jointTrackRVal">0.00</output>
-            </div>
-          </div>
-          <button type="button" class="btn btn-sm btn-outline-secondary w-100 mt-2" id="btnResetPosePanel">Restablecer pose visual (solo simulador)</button>
-        </section>
-
-        <!-- Calibración cinemática -->
-        <section class="border border-secondary-subtle rounded p-2">
-          <h3 class="fs-6 fw-bold mb-2">Calibración del Gemelo 3D</h3>
-          <div class="d-flex flex-column gap-1">
-            <div class="joint-slider-row">
-              <label for="calLinear">Vel. lineal (m/s)</label>
-              <input type="range" id="calLinear" min="0.02" max="0.16" value="0.065" step="0.005" class="form-range" />
-              <output id="calLinearVal">0.065</output>
-            </div>
-            <div class="joint-slider-row">
-              <label for="calTurn">Vel. giro (m/s)</label>
-              <input type="range" id="calTurn" min="0.01" max="0.08" value="0.024" step="0.002" class="form-range" />
-              <output id="calTurnVal">0.024</output>
-            </div>
-            <div class="joint-slider-row">
-              <label for="calArm">Vel. brazo (°/s)</label>
-              <input type="range" id="calArm" min="15" max="75" value="38" step="1" class="form-range" />
-              <output id="calArmVal">38°</output>
-            </div>
-            <div class="joint-slider-row">
-              <label for="calPulse">Pulso máx. (ms)</label>
-              <input type="range" id="calPulse" min="500" max="1200" value="850" step="50" class="form-range" />
-              <output id="calPulseVal">850</output>
-            </div>
-          </div>
-        </section>
-
-        <!-- Consola con marca de hora -->
-        <section class="border border-secondary-subtle rounded p-2">
-          <div class="d-flex justify-content-between align-items-center mb-1">
-            <h3 class="fs-6 fw-bold mb-0">Consola de eventos</h3>
-            <button type="button" class="btn btn-sm btn-outline-secondary py-0 px-2" id="btnClearConsole">Limpiar</button>
-          </div>
-          <div class="console-box" id="eventConsole" role="log" aria-live="polite"></div>
-        </section>
       </div>
     </div>
 
@@ -451,6 +496,6 @@
     integrity="sha384-YvpcrYf0tY3lHB60NNkmXc5s9fDVZLESaAA55NDzOxhy9GkcIdslK1eN7N6jIeHz"
     crossorigin="anonymous"
   ></script>
-  <script type="module" src="./js/twin-app.js?v=5.4.1"></script>
+  <script type="module" src="./js/twin-app.js?v=5.4.2"></script>
 </body>
 </html>

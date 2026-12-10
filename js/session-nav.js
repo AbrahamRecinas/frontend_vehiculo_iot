@@ -26,6 +26,45 @@ export function buildGemeloUrl(vehicleId = null) {
 }
 
 /**
+ * Valida con lista blanca estricta el parámetro ?returnTo= para prevenir open redirects.
+ * Solo acepta 'gemelo'.
+ */
+export function parseReturnToTarget(search = '') {
+  try {
+    const query = String(search || '').replace(/^\?/, '');
+    if (!query) return null;
+    const params = new URLSearchParams(query);
+    const val = String(params.get('returnTo') || '').trim().toLowerCase();
+    return val === 'gemelo' ? 'gemelo' : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Construye URL relativa segura hacia el login único de la plataforma (./index.html?returnTo=gemelo...).
+ */
+export function buildPlatformLoginUrl({ returnTo = 'gemelo', vehicleId = null } = {}) {
+  const safeTarget = String(returnTo || '').trim().toLowerCase() === 'gemelo' ? 'gemelo' : null;
+  const validId = parsePositiveIntId(vehicleId);
+  const params = new URLSearchParams();
+  if (safeTarget) params.set('returnTo', safeTarget);
+  if (validId) params.set('vehiculo', String(validId));
+  const qs = params.toString();
+  return qs ? `./index.html?${qs}` : './index.html';
+}
+
+/**
+ * Devuelve la URL relativa a la que debe volver tras iniciar sesión en ./index.html, o null si no aplica.
+ */
+export function buildPostLoginRedirectUrl({ search = '', vehicleId = null } = {}) {
+  if (parseReturnToTarget(search) !== 'gemelo') {
+    return null;
+  }
+  return buildGemeloUrl(vehicleId);
+}
+
+/**
  * Resuelve el ID de vehículo objetivo según orden estricto de prioridad:
  *   1. Parámetro de URL ?vehiculo=<id>
  *   2. sessionStorage['iot_selected_vehicle_id'] (storedVehicleId)

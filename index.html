@@ -37,8 +37,8 @@
   />
 
   <!-- Estilos propios Mobile First -->
-  <link rel="stylesheet" href="./assets/css/style.css?v=4.3.7" />
-  <link rel="stylesheet" href="./assets/css/mobile.css?v=4.3.7" />
+  <link rel="stylesheet" href="./assets/css/style.css?v=5.4.2" />
+  <link rel="stylesheet" href="./assets/css/mobile.css?v=5.4.2" />
 </head>
 <body data-view="auth">
   <div class="app-wrapper d-flex flex-column h-100">
@@ -83,7 +83,7 @@
               </button>
             </li>
             <li class="nav-item" role="presentation" data-roles="ADMIN,USUARIO,INVITADO" hidden>
-              <button type="button" class="nav-link app-nav-link" id="navBtnControl" data-view-switch="control" role="tab" aria-selected="false">
+              <button type="button" class="nav-link app-nav-link" id="navBtnControl" data-view-switch="control" role="tab" aria-selected="false" title="Mando Clásico (4.1) · Joystick táctil, temporizados y rutinas">
                 <i class="bi bi-controller" aria-hidden="true"></i>
                 <span>Control</span>
               </button>
@@ -95,7 +95,7 @@
               </button>
             </li>
             <li class="nav-item" role="presentation" data-roles="ANON,ADMIN,USUARIO,INVITADO">
-              <a class="nav-link app-nav-link" id="navBtnGemelo" href="./gemelo.html" title="Abrir Gemelo Digital 3D (4 modalidades)">
+              <a class="nav-link app-nav-link" id="navBtnGemelo" href="./gemelo.html" title="Gemelo Digital 3D · 4 Modalidades (5.4)">
                 <i class="bi bi-badge-3d" aria-hidden="true"></i>
                 <span>Gemelo 3D</span>
               </a>
@@ -113,7 +113,7 @@
               <span class="d-none d-sm-inline ms-1">Salir</span>
             </button>
           </div>
-          <button type="button" id="btnHeaderLogin" class="btn btn-outline-primary btn-sm">
+          <button type="button" id="btnHeaderLogin" class="btn btn-outline-primary btn-sm d-none" hidden>
             <i class="bi bi-person-lock me-1" aria-hidden="true"></i>Ingresar
           </button>
 
@@ -311,7 +311,7 @@
                     <button type="button" id="btnGoGuestCatalog" class="btn btn-outline-info btn-sm w-100 auth-guest-btn">
                       <i class="bi bi-shop me-1" aria-hidden="true"></i>Probar vehículos en Exhibición (Invitado)
                     </button>
-                    <a id="btnAuthGemeloDemo" href="./gemelo.html" class="btn btn-outline-secondary btn-sm w-100 mt-1 auth-guest-btn">
+                    <a id="btnAuthGemeloDemo" href="./gemelo.html" class="btn btn-outline-light btn-sm w-100 mt-1 auth-guest-btn auth-gemelo-btn">
                       <i class="bi bi-badge-3d me-1" aria-hidden="true"></i>Probar Gemelo Digital 3D (Modo DEMO)
                     </a>
                   </div>
@@ -367,7 +367,7 @@
         <div class="container-fluid px-2 py-2">
           <div class="uv-topbar d-flex align-items-center justify-content-between gap-2 mb-2">
             <h2 class="h6 text-white fw-bold mb-0"><i class="bi bi-truck me-1 text-info" aria-hidden="true"></i>Mis Vehículos</h2>
-            <button type="button" id="btnRefreshMisVehiculos" class="btn btn-sm btn-outline-secondary" title="Actualizar lista de unidades" aria-label="Actualizar lista de unidades">
+            <button type="button" id="btnRefreshMisVehiculos" class="btn btn-sm btn-outline-info" title="Actualizar lista de unidades" aria-label="Actualizar lista de unidades">
               <i class="bi bi-arrow-clockwise" aria-hidden="true"></i>
               <span class="d-none d-sm-inline ms-1">Actualizar</span>
             </button>
@@ -706,7 +706,7 @@
                 </div>
                 <span class="badge text-bg-dark border border-secondary text-secondary" id="controlHardwareBadge" title="Estado físico real del ESP8266 en /ws/dispositivo (independiente del WSS del navegador)">Hardware ESP8266: Sin verificar</span>
                 <a id="btnMandoDesktopGemelo" href="./gemelo.html" class="btn btn-outline-info btn-sm py-0 px-2" title="Abrir unidad activa en Gemelo Digital 3D (4 modalidades)">
-                  <i class="bi bi-badge-3d me-1" aria-hidden="true"></i>Abrir en Gemelo 3D
+                  <i class="bi bi-badge-3d me-1" aria-hidden="true"></i>Abrir en Gemelo 3D (4 modalidades)
                 </a>
               </div>
             </section>
@@ -922,7 +922,7 @@
                           <th scope="col" class="text-center" style="width: 12%;">CMD</th>
                           <th scope="col">Nombre</th>
                           <th scope="col">Descripción</th>
-                          <th scope="col" class="text-center">Estado</th>
+                          <th scope="col" class="text-center text-nowrap" style="min-width: 78px;">Estado</th>
                         </tr>
                       </thead>
                       <tbody id="monitorComandosBody"></tbody>
@@ -1020,13 +1020,13 @@
               </div>
               <div class="row g-2 mb-3">
                 <div class="col-6 col-md-4 col-lg-2">
-                  <div class="kpi-card p-2 rounded bg-dark border border-secondary-subtle">
+                  <div class="kpi-card h-100 p-2 rounded bg-dark border border-secondary-subtle">
                     <span class="kpi-label">Modelos activos</span>
                     <strong class="kpi-value text-info" id="kpiModelosActivos">0 / 0</strong>
                   </div>
                 </div>
                 <div class="col-6 col-md-4 col-lg-2">
-                  <div class="kpi-card p-2 rounded bg-dark border border-secondary-subtle">
+                  <div class="kpi-card h-100 p-2 rounded bg-dark border border-secondary-subtle">
                     <span class="kpi-label">Unidades total</span>
                     <strong class="kpi-value text-white" id="kpiVehiculosTotal">0</strong>
                     <small class="text-secondary d-block" style="font-size:0.7rem;">
@@ -1035,25 +1035,25 @@
                   </div>
                 </div>
                 <div class="col-6 col-md-4 col-lg-2">
-                  <div class="kpi-card p-2 rounded bg-dark border border-secondary-subtle">
+                  <div class="kpi-card h-100 p-2 rounded bg-dark border border-secondary-subtle">
                     <span class="kpi-label">Clientes activos</span>
                     <strong class="kpi-value text-success" id="kpiClientesActivos">0</strong>
                   </div>
                 </div>
                 <div class="col-6 col-md-4 col-lg-2">
-                  <div class="kpi-card p-2 rounded bg-dark border border-secondary-subtle">
+                  <div class="kpi-card h-100 p-2 rounded bg-dark border border-secondary-subtle">
                     <span class="kpi-label">Sesiones invitado</span>
                     <strong class="kpi-value text-primary" id="kpiSesionesInvitado">0</strong>
                   </div>
                 </div>
                 <div class="col-6 col-md-4 col-lg-2">
-                  <div class="kpi-card p-2 rounded bg-dark border border-secondary-subtle">
+                  <div class="kpi-card h-100 p-2 rounded bg-dark border border-secondary-subtle">
                     <span class="kpi-label">Soportes vigentes</span>
                     <strong class="kpi-value text-warning" id="kpiSoportesActivos">0</strong>
                   </div>
                 </div>
                 <div class="col-6 col-md-4 col-lg-2">
-                  <div class="kpi-card p-2 rounded bg-dark border border-secondary-subtle">
+                  <div class="kpi-card h-100 p-2 rounded bg-dark border border-secondary-subtle">
                     <span class="kpi-label">ESP8266 en línea</span>
                     <strong class="kpi-value text-info" id="kpiDispositivosOnline">0</strong>
                   </div>
@@ -1898,6 +1898,6 @@
   ></script>
 
   <!-- JavaScript Modular Principal -->
-  <script type="module" src="./assets/js/app.js?v=5.4.0"></script>
+  <script type="module" src="./assets/js/app.js?v=5.4.2"></script>
 </body>
 </html>
