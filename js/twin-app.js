@@ -23,6 +23,15 @@ import { createTwinMotionEngine, DEFAULT_CALIBRATION, MOD_GRUA_12F_CATALOG } fro
 import { createTwinSync, maskUrlToken, SYNC_STAGES, TWIN_MODES } from './twin-sync.js';
 import { createModalityController, MODALITIES } from './modality-controller.js';
 import { createTwinViewer } from './twin-model.js';
+import {
+  buildGemeloUrl,
+  computeGuestRemainingSeconds,
+  formatCountdownMMSS,
+  formatSessionPillLabel,
+  parsePositiveIntId,
+  resolveTargetVehicleId,
+  SELECTED_VEHICLE_STORAGE_KEY,
+} from './session-nav.js';
 
 import { createCameraManager } from './cv/camera.js';
 import { createHandTracker } from './cv/hand-tracker.js';
@@ -158,11 +167,54 @@ class TwinApplication {
 
     this._keyboardActiveCode = null;
     this._holdRepeatTimer = null;
+    this._guestCountdownTimer = null;
+    this._exited = false;
+  }
+
+  _readStoredVehicleId() {
+    try {
+      return parsePositiveIntId(sessionStorage.getItem(SELECTED_VEHICLE_STORAGE_KEY));
+    } catch {
+      return null;
+    }
+  }
+
+  _saveStoredVehicleId(vehicleId) {
+    const validId = parsePositiveIntId(vehicleId);
+    if (!validId) return;
+    try {
+      sessionStorage.setItem(SELECTED_VEHICLE_STORAGE_KEY, String(validId));
+    } catch {
+      // sessionStorage no disponible
+    }
+  }
+
+  _clearStoredVehicleId() {
+    try {
+      sessionStorage.removeItem(SELECTED_VEHICLE_STORAGE_KEY);
+    } catch {
+      // noop
+    }
+  }
+
+  _replaceUrlVehicle(vehicleId) {
+    try {
+      window.history.replaceState(null, '', buildGemeloUrl(vehicleId));
+    } catch {
+      // history.replaceState no disponible
+    }
   }
 
   init() {
     this._cacheDom();
-    this._initEngines();
+    const initialVehicleId = resolveTargetVehicleId({
+      search: window.location.search,
+      storedVehicleId: this._readStoredVehicleId(),
+      guestSession: auth.getGuestSession(),
+      fallbackId: CONFIG.VEHICLE_ID,
+    });
+    api.setVehicleId(initialVehicleId);
+    this._initEngines(initialVehicleId);
     this._initViewer();
     this._bindHeaderAndGlobalEvents();
     this._bindJoystickEvents();
@@ -171,21 +223,27 @@ class TwinApplication {
     this._bindVoiceEvents();
     this._bindTechPanelEvents();
     this._bindWsEvents();
+
+    this.$.headerVehicleLabel.textContent = `Unidad #${initialVehicleId} · MOD-GRUA-12F (1:64)`;
+    this.$.wssUrlDisplay.textContent = `WSS: ${maskUrlToken(CONFIG.buildDisplayWssUrl(initialVehicleId))}`;
+    this._updateSessionPill(null);
+
     this._restoreAuthSession();
     this._startHealthChecks();
 
-    this._log('info', 'Gemelo Digital 3D iniciado en modo DEMO (0 peticiones REST de movimiento).');
+    this._log('info', `Gemelo Digital 3D iniciado en modo DEMO sobre unidad #${initialVehicleId} (0 peticiones REST de movimiento).`);
     this._renderAllUi();
   }
 
   _cacheDom() {
     const ids = [
-      'headerVehicleLabel', 'btnModeDemo', 'btnModeReal', 'btnArmToggle',
+      'btnBackPlatform', 'headerVehicleLabel', 'btnModeDemo', 'btnModeReal', 'btnArmToggle',
+      'pillSession', 'pillSessionText', 'pillGuestTimer', 'pillGuestTimerText',
       'pillApi', 'pillApiText', 'pillRds', 'pillRdsText', 'pillWss', 'pillWssText', 'pillIa', 'pillIaText',
       'btnEmergencyStop', 'viewerCard', 'twinStage', 'btnResetCamera', 'btnFullscreen',
       'badgePoseStatus', 'badgeFps', 'badgeLatency', 'badgeMotionState', 'badgeViewerHealth',
       'stageSolicitado', 'stageAceptado', 'stageWss', 'stagePose', 'poseCoordsText',
-      'activeModalityBadge', 'inlineSafetyAlert', 'btnQuickResetPose',
+      'activeModalityBadge', 'inlineSafetyAlert', 'guestExpiredBanner', 'guestExpiredText', 'btnQuickResetPose',
       'btnCvStart', 'btnCvStop', 'btnCvCalibrate', 'cvHandMode', 'cvVideo', 'cvCanvas', 'cvStatusText', 'cvGestureText',
       'btnSensorsStart', 'btnSensorsStop', 'btnSensorsCalibrate',
       'sensorsStatusText', 'sensorsCandidateText', 'sensorsTiltText', 'sensorsYawText',
@@ -207,10 +265,10 @@ class TwinApplication {
     }
   }
 
-  _initEngines() {
+  _initEngines(initialVehicleId = CONFIG.VEHICLE_ID) {
     this._sync = createTwinSync({
       motionEngine: this._motion,
-      vehicleId: CONFIG.VEHICLE_ID,
+      vehicleId: initialVehicleId,
       sendRestMovement: ({ vehicleId, idComando, esEmergencia, keepalive }) =>
         api.enviarMovimiento(idComando, { vehicleId, esEmergencia, keepalive }),
       fetchVehicleState: (vehicleId) => api.obtenerEstado(vehicleId),
@@ -385,12 +443,39 @@ class TwinApplication {
       }
     });
 
-    window.addEventListener('beforeunload', () => {
-      this._modality.stopAllModalities();
-      if (this._sync.mode === TWIN_MODES.REAL && this._sync.armed) {
-        this._sync.handleSafetyDisconnect('PAGE_UNLOAD');
-      }
+    this.$.btnBackPlatform?.addEventListener('click', () => {
+      this._performSafeExit('BACK_TO_PLATFORM');
     });
+
+    window.addEventListener('pagehide', () => {
+      this._performSafeExit('PAGE_HIDE');
+    });
+
+    window.addEventListener('beforeunload', () => {
+      this._performSafeExit('PAGE_UNLOAD');
+    });
+  }
+
+  _performSafeExit(reason = 'PAGE_UNLOAD') {
+    if (this._exited) return;
+    this._exited = true;
+
+    this._stopJoystickHold();
+    this._stopGuestCountdown();
+    if (this._healthTimer !== null) {
+      clearInterval(this._healthTimer);
+      this._healthTimer = null;
+    }
+
+    this._modality.stopAllModalities();
+    if (this._sync.mode === TWIN_MODES.REAL && this._sync.armed) {
+      this._sync.handleSafetyDisconnect(reason);
+    } else {
+      this._motion.stopAll(reason);
+    }
+
+    wsService.disconnect('Salida de Gemelo 3D');
+    this._viewer?.stop();
   }
 
   // =========================================================================
@@ -899,20 +984,30 @@ class TwinApplication {
       this._onAuthenticated(res.usuario || res.user || auth.getUser());
     });
 
-    this.$.btnLogout.addEventListener('click', async () => {
+    this.$.btnLogout.addEventListener('click', () => {
+      this._stopGuestCountdown();
+      this._sync.setArmed(false);
+      this._sync.setMode(TWIN_MODES.DEMO);
       wsService.disconnect('Sesión cerrada');
-      await auth.logout();
+      auth.logout();
+      this._clearStoredVehicleId();
+      this._replaceUrlVehicle(null);
       this._sync.setConnectivity({ authenticated: false, wsConnected: false });
+      this._updateSessionPill(null);
       this.$.authUserBadge.textContent = 'Sin sesión';
       this.$.btnLogout.classList.add('d-none');
       this.$.loginFeedback.textContent = 'Sesión cerrada.';
-      this._log('info', 'Sesión JWT cerrada y canal WSS desconectado.');
+      this.$.guestExpiredBanner.classList.add('d-none');
+      this._log('info', 'Sesión JWT cerrada, modo devuelto a DEMO y WSS desconectado.');
+      this._renderAllUi();
     });
 
     this.$.vehicleSelect.addEventListener('change', () => {
-      const vid = Number(this.$.vehicleSelect.value) || 1;
+      const vid = parsePositiveIntId(this.$.vehicleSelect.value) || 1;
       api.setVehicleId(vid);
       this._sync.setVehicleId(vid);
+      this._saveStoredVehicleId(vid);
+      this._replaceUrlVehicle(vid);
       this.$.headerVehicleLabel.textContent = `Unidad #${vid} · MOD-GRUA-12F (1:64)`;
       this.$.wssUrlDisplay.textContent = `WSS: ${maskUrlToken(CONFIG.buildDisplayWssUrl(vid))}`;
       if (auth.isAuthenticated()) {
@@ -1009,45 +1104,203 @@ class TwinApplication {
 
     wsService.on('authError', ({ code, reason }) => {
       this._log('error', `WSS rechazado (${code}): ${reason}`);
+      if (auth.getRole() === 'INVITADO') {
+        this._handleGuestSessionExpired(reason || 'Tu reserva de invitado finalizó o fue cancelada.');
+        return;
+      }
       this._sync.handleSafetyDisconnect('WSS_AUTH_REVOKED');
+    });
+
+    wsService.on('sesion_invitado', (payload) => {
+      if (auth.getRole() !== 'INVITADO') return;
+      const estado = String(payload?.estado || '').toUpperCase();
+      if (estado === 'FINALIZADA' || estado === 'EXPIRADA' || estado === 'CANCELADA') {
+        this._handleGuestSessionExpired(
+          estado === 'CANCELADA'
+            ? 'La tienda o el administrador finalizó tu prueba de exhibición.'
+            : 'El tiempo de tu reserva de invitado expiró.',
+        );
+      }
     });
   }
 
+  _updateSessionPill(user = null) {
+    const label = formatSessionPillLabel(user);
+    this.$.pillSessionText.textContent = label;
+    this.$.pillSession.classList.remove('ok', 'warn', 'err');
+    if (user?.rol) {
+      this.$.pillSession.classList.add(user.rol === 'INVITADO' ? 'warn' : 'ok');
+    }
+  }
+
+  _stopGuestCountdown() {
+    if (this._guestCountdownTimer !== null) {
+      clearInterval(this._guestCountdownTimer);
+      this._guestCountdownTimer = null;
+    }
+    this.$.pillGuestTimer?.classList.add('d-none');
+  }
+
+  _startGuestCountdown(guestSession) {
+    this._stopGuestCountdown();
+    if (!guestSession) return;
+    let remainingSec = computeGuestRemainingSeconds(guestSession, Date.now());
+    if (remainingSec <= 0) {
+      this._handleGuestSessionExpired('Tu sesión de prueba en exhibición ya expiró.');
+      return;
+    }
+
+    this.$.pillGuestTimer.classList.remove('d-none');
+    this.$.pillGuestTimerText.textContent = formatCountdownMMSS(remainingSec);
+
+    this._guestCountdownTimer = setInterval(() => {
+      remainingSec = guestSession.fecha_expiracion
+        ? computeGuestRemainingSeconds(guestSession, Date.now())
+        : Math.max(0, remainingSec - 1);
+      this.$.pillGuestTimerText.textContent = formatCountdownMMSS(remainingSec);
+      if (remainingSec <= 0) {
+        this._handleGuestSessionExpired('Tiempo de prueba de invitado agotado.');
+      }
+    }, 1000);
+  }
+
+  _handleGuestSessionExpired(message = 'Tu reserva de invitado concluyó.') {
+    this._stopGuestCountdown();
+    this._sync.setArmed(false);
+    this._sync.setMode(TWIN_MODES.DEMO);
+    this._motion.stopAll('GUEST_EXPIRED');
+    wsService.disconnect('Sesión de invitado finalizada');
+    auth.clearSession('guest_expired', { notify: false });
+    this._clearStoredVehicleId();
+    this._sync.setConnectivity({ authenticated: false, wsConnected: false });
+    this._updateSessionPill(null);
+    this.$.authUserBadge.textContent = 'Sin sesión';
+    this.$.btnLogout.classList.add('d-none');
+    this.$.guestExpiredText.textContent = `${message} Se desarmó el modo REAL y el simulador volvió a DEMO.`;
+    this.$.guestExpiredBanner.classList.remove('d-none');
+    this._log('warn', `[Invitado] ${message}`);
+    this._renderAllUi();
+  }
+
   async _restoreAuthSession() {
-    if (!auth.isAuthenticated()) return;
+    if (!auth.isAuthenticated()) {
+      this._updateSessionPill(null);
+      return;
+    }
     const { valid } = await auth.verifySession();
     if (valid) {
-      this._onAuthenticated(auth.getUser());
+      await this._onAuthenticated(auth.getUser());
+    } else {
+      this._updateSessionPill(null);
     }
   }
 
   async _onAuthenticated(user) {
+    if (!user) return;
+    const rol = String(user.rol || '').toUpperCase();
+    this.$.guestExpiredBanner.classList.add('d-none');
     this._sync.setConnectivity({ authenticated: true });
-    this.$.authUserBadge.textContent = `${user?.nombre || user?.correo || 'Usuario'} (${user?.rol || 'USER'})`;
+    this._updateSessionPill(user);
+    this.$.authUserBadge.textContent = `${user.nombre || user.correo || 'Usuario'} (${rol || 'USER'})`;
     this.$.btnLogout.classList.remove('d-none');
     this.$.loginFeedback.textContent = 'Sesión JWT activa. Conectando WSS y cargando catálogo...';
-    this._log('success', `Sesión iniciada: ${user?.correo || 'OK'} (${user?.rol || 'USER'}).`);
+    this._log('success', `Sesión restaurada: ${user.correo || user.nombre || 'OK'} (${rol || 'USER'}).`);
 
-    // Cargar lista de vehículos disponibles
-    const vRes = await api.obtenerVehiculos();
-    if (vRes.ok && Array.isArray(vRes.data) && vRes.data.length > 0) {
+    // Flujo dedicado para INVITADO (sessionStorage): conservar sesionInvitado y evitar /api/vehiculos/ (403)
+    if (rol === 'INVITADO') {
+      let ses = auth.getGuestSession();
+      if (ses?.id_sesion) {
+        const sesActualRes = await api.obtenerSesionInvitadoActual();
+        if (
+          sesActualRes.ok &&
+          sesActualRes.data?.estado === 'ACTIVA' &&
+          Number(sesActualRes.data?.segundos_restantes || 0) > 0
+        ) {
+          ses = { ...ses, ...sesActualRes.data };
+          auth.setSession({ ...auth.session, sesionInvitado: ses }, 'guest_session_sync');
+        } else if (
+          sesActualRes.status === 401 ||
+          sesActualRes.status === 403 ||
+          sesActualRes.status === 404 ||
+          (sesActualRes.ok && sesActualRes.data?.estado !== 'ACTIVA')
+        ) {
+          this._handleGuestSessionExpired('Tu reserva anterior en exhibición expiró o fue liberada.');
+          return;
+        }
+      }
+
+      const targetId = resolveTargetVehicleId({
+        search: window.location.search,
+        storedVehicleId: this._readStoredVehicleId(),
+        guestSession: ses,
+        fallbackId: CONFIG.VEHICLE_ID,
+      });
+
+      const vehRes = await api.obtenerVehiculo(targetId);
+      const vehName = vehRes.ok
+        ? vehRes.data?.nombre || `Unidad #${targetId}`
+        : ses?.vehiculo_nombre || `Exhibición #${targetId}`;
+
       this.$.vehicleSelect.replaceChildren();
-      for (const v of vRes.data) {
+      const opt = document.createElement('option');
+      opt.value = String(targetId);
+      opt.textContent = `ID #${targetId} · ${vehName} (EXHIBICIÓN)`;
+      this.$.vehicleSelect.appendChild(opt);
+      this.$.vehicleSelect.value = String(targetId);
+
+      api.setVehicleId(targetId);
+      this._sync.setVehicleId(targetId);
+      this._saveStoredVehicleId(targetId);
+      this._replaceUrlVehicle(targetId);
+      this.$.headerVehicleLabel.textContent = `Unidad #${targetId} · ${vehName} (Invitado)`;
+
+      if (ses?.id_sesion) {
+        this._startGuestCountdown(ses);
+      }
+
+      await this._loadVehicleCatalog(targetId);
+      wsService.connect(targetId);
+      this.$.wssUrlDisplay.textContent = `WSS: ${maskUrlToken(CONFIG.buildDisplayWssUrl(targetId))}`;
+      return;
+    }
+
+    // ADMIN / USUARIO (localStorage)
+    this._stopGuestCountdown();
+    const vRes = await api.obtenerVehiculos();
+    const vehicles = vRes.ok && Array.isArray(vRes.data) ? vRes.data : [];
+
+    if (vehicles.length > 0) {
+      this.$.vehicleSelect.replaceChildren();
+      for (const v of vehicles) {
         const opt = document.createElement('option');
         opt.value = String(v.id_vehiculo);
         opt.textContent = `ID #${v.id_vehiculo} · ${v.nombre || 'Grúa RC IoT'} (${v.codigo_modelo || 'MOD-GRUA-12F'})`;
         this.$.vehicleSelect.appendChild(opt);
       }
-      const preferred = vRes.data.find((v) => Number(v.id_vehiculo) === 1) || vRes.data[0];
-      const vid = Number(preferred.id_vehiculo);
-      this.$.vehicleSelect.value = String(vid);
-      api.setVehicleId(vid);
-      this._sync.setVehicleId(vid);
     }
 
-    await this._loadVehicleCatalog(this._sync.vehicleId);
-    wsService.connect(this._sync.vehicleId);
-    this.$.wssUrlDisplay.textContent = `WSS: ${maskUrlToken(CONFIG.buildDisplayWssUrl(this._sync.vehicleId))}`;
+    const vid = resolveTargetVehicleId({
+      search: window.location.search,
+      storedVehicleId: this._readStoredVehicleId(),
+      vehicles,
+      fallbackId: CONFIG.VEHICLE_ID,
+    });
+
+    if (vehicles.some((v) => Number(v.id_vehiculo) === vid)) {
+      this.$.vehicleSelect.value = String(vid);
+    }
+    api.setVehicleId(vid);
+    this._sync.setVehicleId(vid);
+    this._saveStoredVehicleId(vid);
+    this._replaceUrlVehicle(vid);
+
+    const vehObj = vehicles.find((v) => Number(v.id_vehiculo) === vid);
+    const vehName = vehObj?.nombre || 'MOD-GRUA-12F (1:64)';
+    this.$.headerVehicleLabel.textContent = `Unidad #${vid} · ${vehName}`;
+
+    await this._loadVehicleCatalog(vid);
+    wsService.connect(vid);
+    this.$.wssUrlDisplay.textContent = `WSS: ${maskUrlToken(CONFIG.buildDisplayWssUrl(vid))}`;
   }
 
   async _loadVehicleCatalog(vid) {

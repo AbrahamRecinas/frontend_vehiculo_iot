@@ -6,7 +6,51 @@ Desarrollado por **Abraham Falcon Recinas · CONTROL + Gemelo Digital IoT (5.4) 
 
 ---
 
-## 1. Arquitectura y Flujo de Datos (SOLID: SRP, OCP, DIP)
+## 1. Arquitectura Multipágina y Flujo de Sesión (`index.html` ↔ `gemelo.html`)
+
+La aplicación conserva íntegra la plataforma SPA B2B2C original en `./index.html` (Login, Registro, Google Sign-In, Exhibición, Mis Vehículos, Administración, Control 4.1 y Monitoreo) e integra al **Gemelo Digital 3D + 4 Modalidades** en `./gemelo.html` como extensión sincronizada.
+
+```mermaid
+flowchart LR
+    IDX["./index.html\nPlataforma SPA original\n(app.js + ui.js + admin.js + guest.js)"]
+    GEM["./gemelo.html\nGemelo Digital 3D (Three.js PBR)\n+ 4 Modalidades (twin-app.js)"]
+
+    IDX -->|"#navBtnGemelo / #btnAuthGemeloDemo /\n#btnMandoOpenGemelo / #btnMandoDesktopGemelo\n./gemelo.html?vehiculo={id}"| GEM
+    GEM -->|"#btnBackPlatform (← Plataforma)\nParo limpio + detener cámara/sensores/mic + WSS off"| IDX
+
+    STORE[("Storage compartido\niot_jwt_session_v43\niot_selected_vehicle_id")]
+    IDX <--> STORE
+    GEM <--> STORE
+```
+
+### Almacenamiento compartido y prioridad de vehículo
+- **`iot_jwt_session_v43`** (`{ accessToken, refreshToken, usuario, sesionInvitado }`):
+  - En `localStorage` para `ADMIN` y `USUARIO`.
+  - En `sessionStorage` para `INVITADO`.
+- **`iot_selected_vehicle_id`** (en `sessionStorage`): sincroniza el vehículo activo al pasar entre `./index.html` y `./gemelo.html`.
+- **Orden de resolución de unidad en `gemelo.html` (`js/session-nav.js`):**
+  1. Parámetro de URL `?vehiculo=<id>` (entero positivo).
+  2. `sessionStorage['iot_selected_vehicle_id']`.
+  3. `sesionInvitado.id_vehiculo` (si hay reserva activa de invitado).
+  4. Primera unidad operable devuelta por `GET /api/vehiculos/`.
+  5. Respaldo `ID #1` en modo `DEMO`.
+
+### Comportamiento por rol entre páginas
+
+| Rol | Al entrar a `./index.html` | Enlaces a `./gemelo.html` | Al entrar a `./gemelo.html` |
+| --- | --- | --- | --- |
+| **`ANON`** | Ve `#authView` (Login, Google, Exhibición) | `#navBtnGemelo` y `#btnAuthGemeloDemo` | Muestra `Visitante (DEMO)`, unidad `#1` en `DEMO` (0 peticiones REST); login opcional en Panel técnico |
+| **`ADMIN`** | Entra a `#adminView` y recuerda `iot_selected_vehicle_id` | `#navBtnGemelo` + mando 4.1 (`?vehiculo=<id>`) | Restaura JWT de `localStorage`, carga catálogo y conecta WSS manteniendo `DEMO` (debe armar `REAL` manualmente) |
+| **`USUARIO`** | Entra a `#userVehiclesView` y recuerda `iot_selected_vehicle_id` | `#navBtnGemelo` + mando 4.1 (`?vehiculo=<id>`) | Restaura JWT de `localStorage`, carga sus unidades y conecta WSS manteniendo `DEMO` (`REAL` desarmado) |
+| **`INVITADO`** | Restaura reserva (`#mandoView` o `#guestView`) | `#navBtnGemelo` + mando 4.1 (`?vehiculo=<id>`) | Conserva `sesionInvitado` de `sessionStorage`, evita `/api/vehiculos/`, muestra reloj regresivo y al expirar desarma `REAL` con enlace a `./index.html` |
+
+### URLs en GitHub Pages (exclusivamente rutas relativas)
+- **Plataforma principal (SPA):** `./index.html`
+- **Gemelo Digital 3D (5.4):** `./gemelo.html` (o `./gemelo.html?vehiculo=1`)
+
+---
+
+## 2. Arquitectura Interna del Gemelo 3D (SOLID: SRP, OCP, DIP)
 
 ```mermaid
 flowchart LR
@@ -42,27 +86,29 @@ flowchart LR
 ```
 
 ### Principios de diseño aplicados
-- **SRP:** `twin-motion.js` (cinemática pura sin DOM/red), `twin-sync.js` (seguridad, modos DEMO/REAL y filtrado WSS), `modality-controller.js` (arbitraje exclusivo de las 4 entradas y confirmación obligatoria de Voz IA), `twin-model.js` (escena 3D PBR) y `twin-app.js` (enlace DOM).
+- **SRP:** `twin-motion.js` (cinemática pura sin DOM/red), `twin-sync.js` (seguridad, modos DEMO/REAL y filtrado WSS), `modality-controller.js` (arbitraje exclusivo de las 4 entradas y confirmación obligatoria de Voz IA), `session-nav.js` (resolución pura de vehículo y navegación), `twin-model.js` (escena 3D PBR) y `twin-app.js` (enlace DOM).
 - **OCP / DIP:** Todos los motores reciben adaptadores e inyección de reloj/red por constructor, permitiendo pruebas unitarias deterministas con `node --test` y reutilizando `assets/js/{config,auth,api,ws}.js` sin duplicar contratos HTTP ni WebSocket.
 
 ---
 
-## 2. Árbol de Archivos y Dependencias Fijadas
+## 3. Árbol de Archivos y Dependencias Fijadas
 
 ```text
 frontend_vehiculo_iot/
-├── index.html                        # SPA 5.4 con CSP estricta, importmap fijado y visor 3D principal
+├── index.html                        # Plataforma SPA original (Login, Exhibición, Mis Vehículos, Admin, Control 4.1, Monitoreo) + enlaces a ./gemelo.html
+├── gemelo.html                       # Gemelo Digital 3D (Three.js PBR) + 4 Modalidades con botón ← Plataforma
 ├── package.json                      # Configuración ESM para pruebas unitarias con node --test
 ├── .nojekyll                         # Conservado para publicación directa en GitHub Pages
 ├── manifest.webmanifest
 ├── css/
-│   └── twin.css                      # Diseño responsivo 2 columnas (escritorio) / 1 columna sin desborde (móvil)
+│   └── twin.css                      # Diseño responsivo 2 columnas (escritorio) / 1 columna sin desborde (móvil) para gemelo.html
 ├── js/
+│   ├── session-nav.js                # Resolución pura de vehículo, URLs relativas y contador invitado
 │   ├── twin-motion.js                # Motor cinemático puro (diferencial, brazo, límites, duración acotada)
 │   ├── twin-sync.js                  # Sincronización DEMO/REAL, dedup WSS, latencia WSS→render, safety disconnect
 │   ├── modality-controller.js        # Arbitraje exclusivo de 4 modalidades + confirmación obligatoria Voz IA
 │   ├── twin-model.js                 # Modelo 3D articulado PBR Three.js (1:64), pistones, calcomanías y 6 vistas
-│   ├── twin-app.js                   # Orquestador UI (100 % textContent, 0 innerHTML)
+│   ├── twin-app.js                   # Orquestador UI de gemelo.html (100 % textContent, 0 innerHTML)
 │   ├── cv/                           # Portado de Práctica 5.1 (MediaPipe Hand Landmarker)
 │   │   ├── camera.js
 │   │   ├── gesture-engine.js
@@ -76,11 +122,13 @@ frontend_vehiculo_iot/
 │       └── audio-manager.js
 ├── assets/
 │   ├── icons/favicon.svg             # Favicon SVG propio
-│   └── js/{config,auth,api,ws,...}   # Contratos REST/WSS/JWT compartidos (sin duplicación)
+│   ├── css/{style,mobile}.css        # Estilos originales de la SPA index.html
+│   └── js/{config,auth,api,ws,app,...} # Contratos REST/WSS/JWT y módulos originales compartidos
 └── tests/
     ├── twin-motion.test.mjs          # Pruebas cinemáticas, signos, límites y auto-detención
     ├── twin-sync.test.mjs            # Pruebas DEMO (0 REST), REAL (solo WSS), dedup, obsoletos y reconexión
-    └── modality-controller.test.mjs  # Pruebas exclusividad 4 modalidades + DETENER (12) + confirmación Voz IA
+    ├── modality-controller.test.mjs  # Pruebas exclusividad 4 modalidades + DETENER (12) + confirmación Voz IA
+    └── navigation-session.test.mjs   # Pruebas de resolución de vehículo, URLs relativas y expiración invitado
 ```
 
 ### Dependencias externas con versión fijada

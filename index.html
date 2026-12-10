@@ -2,448 +2,1902 @@
 <html lang="es" data-bs-theme="dark">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=5.0, viewport-fit=cover" />
+  <meta http-equiv="X-UA-Compatible" content="IE=edge" />
+  <title>Grúa RC IoT · Control, Monitoreo y Administración</title>
+
+  <!-- Metadatos PWA y SEO -->
+  <meta name="description" content="Aplicación Mobile First para control, monitoreo y administración de la grúa RC IoT con FastAPI, WSS, JWT y Amazon RDS." />
+  <meta name="author" content="Abraham Falcon Recinas" />
+  <meta name="theme-color" content="#0a0f1d" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="referrer" content="strict-origin-when-cross-origin" />
   <meta
     http-equiv="Content-Security-Policy"
-    content="default-src 'self'; script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval' https://cdn.jsdelivr.net; style-src 'self' https://cdn.jsdelivr.net; font-src 'self' https://cdn.jsdelivr.net; img-src 'self' data: blob:; media-src 'self' blob:; worker-src 'self' blob:; connect-src 'self' https://grua-abraham.duckdns.org wss://grua-abraham.duckdns.org http://127.0.0.1:8000 ws://127.0.0.1:8000 http://127.0.0.1:8001 https://cdn.jsdelivr.net https://storage.googleapis.com data: blob:; object-src 'none'; base-uri 'self'; form-action 'self';"
+    content="default-src 'self'; script-src 'self' https://cdn.jsdelivr.net https://accounts.google.com/gsi/client; style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net https://accounts.google.com/gsi/style; font-src 'self' https://cdn.jsdelivr.net; img-src 'self' data: https:; frame-src https://accounts.google.com/gsi/; connect-src 'self' https://grua-abraham.duckdns.org wss://grua-abraham.duckdns.org https://accounts.google.com/gsi/; object-src 'none'; base-uri 'self'; form-action 'self'"
   />
-  <meta name="description" content="Gemelo Digital 3D articulado (Three.js PBR) y controlador unificado de 4 modalidades para Grúa RC IoT MOD-GRUA-12F." />
-  <meta name="theme-color" content="#070b14" />
-  <title>Gemelo Digital 3D · Grúa RC IoT (5.4)</title>
+
   <link rel="icon" type="image/svg+xml" href="./assets/icons/favicon.svg" />
+  <link rel="manifest" href="./manifest.webmanifest" />
+
+  <!-- Bootstrap 5.3 CSS con SRI -->
   <link
-    href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css"
     rel="stylesheet"
+    href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css"
     integrity="sha384-QWTKZyjpPEjISv5WaRU9OFeRpok6YctnYmDr5pNlyT2bRjXh0JMhjY6hW+ALEwIH"
     crossorigin="anonymous"
   />
-  <link rel="stylesheet" href="./css/twin.css?v=5.4.0" />
-  <script type="importmap">
-    {
-      "imports": {
-        "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
-        "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"
-      }
-    }
-  </script>
+
+  <!-- Bootstrap Icons -->
+  <link
+    rel="stylesheet"
+    href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css"
+  />
+
+  <!-- Estilos propios Mobile First -->
+  <link rel="stylesheet" href="./assets/css/style.css?v=4.3.7" />
+  <link rel="stylesheet" href="./assets/css/mobile.css?v=4.3.7" />
 </head>
-<body>
-  <div class="app-shell">
-    <!-- Cabecera compacta -->
-    <header class="twin-header">
-      <div class="header-grid">
-        <div class="brand-block">
-          <img src="./assets/icons/favicon.svg" alt="" class="brand-icon" />
-          <div>
-            <h1 class="brand-title">Gemelo Digital 3D · Grúa RC IoT</h1>
-            <span class="brand-sub" id="headerVehicleLabel">Unidad #1 · MOD-GRUA-12F (1:64)</span>
+<body data-view="auth">
+  <div class="app-wrapper d-flex flex-column h-100">
+
+    <!-- HEADER / BARRA SUPERIOR (2 zonas limpias: barra de mando/nav + píldoras compactas) -->
+    <header class="app-header border-bottom border-secondary-subtle sticky-top">
+      <div class="container-fluid header-top-row px-3 py-2 d-flex flex-wrap align-items-center justify-content-between gap-2">
+        <div class="brand-lockup d-flex align-items-center gap-2 min-w-0">
+          <img src="./assets/icons/favicon.svg" alt="Ícono Grúa IoT" class="header-logo" width="30" height="30" />
+          <div class="d-flex align-items-center gap-2 min-w-0">
+            <h1 class="h6 mb-0 text-white fw-bold tracking-wide text-truncate">Grúa RC IoT</h1>
+            <span class="badge bg-info-subtle text-info border border-info-subtle d-none d-md-inline-block" id="envBadge">AWS</span>
+            <span class="unit-chip text-truncate" id="vehicleBadge">Sin unidad</span>
           </div>
         </div>
 
-        <div class="mode-cluster" role="group" aria-label="Modo de operación y armado">
-          <div class="segmented-control" role="radiogroup" aria-label="Modo DEMO o REAL">
-            <button type="button" class="segmented-btn active" id="btnModeDemo" data-mode="DEMO" aria-pressed="true">DEMO</button>
-            <button type="button" class="segmented-btn" id="btnModeReal" data-mode="REAL" aria-pressed="false">REAL</button>
+        <!-- NAVEGACIÓN PRINCIPAL DINÁMICA POR ROL -->
+        <nav class="app-nav" id="appNav" aria-label="Navegación principal de la aplicación">
+          <ul class="nav nav-pills app-nav-pills" id="appNavList">
+            <li class="nav-item" role="presentation" data-roles="ANON">
+              <button type="button" class="nav-link app-nav-link active" id="navBtnAuth" data-view-switch="auth" role="tab" aria-selected="true">
+                <i class="bi bi-shield-lock" aria-hidden="true"></i>
+                <span>Iniciar Sesión</span>
+              </button>
+            </li>
+            <li class="nav-item" role="presentation" data-roles="ANON,INVITADO">
+              <button type="button" class="nav-link app-nav-link" id="navBtnGuest" data-view-switch="guest" role="tab" aria-selected="false">
+                <i class="bi bi-shop" aria-hidden="true"></i>
+                <span>Exhibición</span>
+              </button>
+            </li>
+            <li class="nav-item" role="presentation" data-roles="USUARIO" hidden>
+              <button type="button" class="nav-link app-nav-link" id="navBtnUserVehicles" data-view-switch="user-vehicles" role="tab" aria-selected="false">
+                <i class="bi bi-truck" aria-hidden="true"></i>
+                <span>Mis Vehículos</span>
+              </button>
+            </li>
+            <li class="nav-item" role="presentation" data-roles="ADMIN" hidden>
+              <button type="button" class="nav-link app-nav-link" id="navBtnAdmin" data-view-switch="admin" role="tab" aria-selected="false">
+                <i class="bi bi-speedometer2" aria-hidden="true"></i>
+                <span>Administración</span>
+              </button>
+            </li>
+            <li class="nav-item" role="presentation" data-roles="ADMIN,USUARIO,INVITADO" hidden>
+              <button type="button" class="nav-link app-nav-link" id="navBtnControl" data-view-switch="control" role="tab" aria-selected="false">
+                <i class="bi bi-controller" aria-hidden="true"></i>
+                <span>Control</span>
+              </button>
+            </li>
+            <li class="nav-item" role="presentation" data-roles="ADMIN,USUARIO" hidden>
+              <button type="button" class="nav-link app-nav-link" id="navBtnMonitor" data-view-switch="monitor" role="tab" aria-selected="false">
+                <i class="bi bi-activity" aria-hidden="true"></i>
+                <span>Monitoreo</span>
+              </button>
+            </li>
+            <li class="nav-item" role="presentation" data-roles="ANON,ADMIN,USUARIO,INVITADO">
+              <a class="nav-link app-nav-link" id="navBtnGemelo" href="./gemelo.html" title="Abrir Gemelo Digital 3D (4 modalidades)">
+                <i class="bi bi-badge-3d" aria-hidden="true"></i>
+                <span>Gemelo 3D</span>
+              </a>
+            </li>
+          </ul>
+        </nav>
+
+        <div class="header-user-actions d-flex align-items-center gap-2">
+          <!-- Usuario autenticado + Logout (d-none inicial para evitar conflicto con Bootstrap d-flex !important) -->
+          <div class="d-none align-items-center gap-2" id="headerUserWrap" hidden>
+            <span class="badge text-bg-secondary" id="headerUserRole"></span>
+            <span class="small text-light d-none d-lg-inline text-truncate" style="max-width: 140px;" id="headerUserName"></span>
+            <button type="button" id="btnHeaderLogout" data-action="logout" class="btn btn-outline-danger btn-sm" title="Cerrar sesión">
+              <i class="bi bi-box-arrow-right" aria-hidden="true"></i>
+              <span class="d-none d-sm-inline ms-1">Salir</span>
+            </button>
           </div>
-          <button type="button" class="btn-arm d-none" id="btnArmToggle" aria-pressed="false">DESARMADO · Armar</button>
-        </div>
-
-        <div class="status-pills" aria-label="Estado de servicios reales">
-          <span class="status-pill" id="pillApi" title="GET /api/health"><span class="status-dot"></span><span>API AWS: </span><strong id="pillApiText">Comprobando</strong></span>
-          <span class="status-pill" id="pillRds" title="Diagnóstico Amazon RDS"><span class="status-dot"></span><span>RDS: </span><strong id="pillRdsText">Sin verificar</strong></span>
-          <span class="status-pill" id="pillWss" title="WSS /ws/vehiculo/{id}"><span class="status-dot"></span><span>WSS: </span><strong id="pillWssText">Desconectado</strong></span>
-          <span class="status-pill" id="pillIa" title="GET /voice/health"><span class="status-dot"></span><span>IA: </span><strong id="pillIaText">Comprobando</strong></span>
-        </div>
-
-        <div class="d-flex align-items-center gap-2">
-          <button
-            type="button"
-            class="btn-emergency-stop"
-            id="btnEmergencyStop"
-            title="Paro prioritario inmediato (Atajos: Espacio o Esc)"
-          >
-            ■ DETENER (12)
+          <button type="button" id="btnHeaderLogin" class="btn btn-outline-primary btn-sm">
+            <i class="bi bi-person-lock me-1" aria-hidden="true"></i>Ingresar
           </button>
+
           <button
             type="button"
-            class="btn btn-sm btn-outline-info fw-semibold"
-            data-bs-toggle="offcanvas"
-            data-bs-target="#techPanelOffcanvas"
-            aria-controls="techPanelOffcanvas"
+            id="btnToggleDiag"
+            class="btn btn-outline-info btn-sm diag-toggle d-flex align-items-center gap-1"
+            aria-expanded="false"
+            aria-controls="diagPanel"
+            aria-label="Abrir diagnóstico de red"
+            title="Abrir diagnóstico de red"
           >
-            Panel técnico
+            <i class="bi bi-activity" aria-hidden="true"></i>
+            <span class="d-none d-md-inline">Diagnóstico</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- PANEL DE CONECTIVIDAD COMPACTO DE UNA LÍNEA (WSS / AWS / RDS) -->
+      <section class="connectivity-bar px-3 py-1 border-top border-secondary-subtle" aria-label="Estado del sistema">
+        <div class="container-fluid px-0">
+          <div class="connectivity-strip" id="connectivityGroup">
+            <div class="status-pill status-pill--closed" id="pillWss" role="status" aria-live="polite" title="Canal de telemetría WSS del navegador">
+              <span class="status-led led-gray" aria-hidden="true"></span>
+              <span class="status-title">WSS</span>
+              <span class="status-desc" id="descWss">En espera</span>
+            </div>
+            <div class="status-pill status-pill--connecting" id="pillAws" role="status" aria-live="polite" title="Salud API FastAPI (GET /api/health)">
+              <span class="status-led led-amber" aria-hidden="true"></span>
+              <span class="status-title">AWS</span>
+              <span class="status-desc" id="descAws">...</span>
+            </div>
+            <div class="status-pill status-pill--connecting" id="pillRds" role="status" aria-live="polite" title="Disponibilidad Amazon RDS verificada desde backend">
+              <span class="status-led led-amber" aria-hidden="true"></span>
+              <span class="status-title">RDS</span>
+              <span class="status-desc" id="descRds">...</span>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- BANNER FIJO DE SESIÓN EXCLUSIVA DE INVITADO (integrado dentro de header sticky para no taparlo) -->
+      <div
+        id="guestSessionBanner"
+        class="guest-session-banner d-none align-items-center justify-content-between gap-2 px-3 py-2 border-top border-info-subtle"
+        role="region"
+        aria-label="Sesión exclusiva de invitado"
+        hidden
+      >
+        <div class="d-flex align-items-center gap-2 min-w-0">
+          <span class="badge bg-info-subtle text-info border border-info-subtle text-nowrap">
+            <i class="bi bi-stopwatch me-1" aria-hidden="true"></i>Prueba Exclusiva
+          </span>
+          <strong class="small text-white text-truncate" id="guestBannerUnit">Unidad en exhibición</strong>
+        </div>
+        <div class="d-flex align-items-center gap-2 flex-shrink-0">
+          <span class="badge text-bg-dark border border-secondary font-monospace fs-6 text-info" id="guestCountdownTimer">03:00</span>
+          <button type="button" id="btnGuestFinish" class="btn btn-danger btn-sm fw-semibold">
+            <i class="bi bi-stop-circle me-1" aria-hidden="true"></i>Finalizar prueba
           </button>
         </div>
       </div>
     </header>
 
-    <!-- Cuerpo principal: 2 columnas escritorio / 1 móvil -->
-    <main class="twin-main">
-      <!-- Columna 1: Visor 3D Three.js -->
-      <section class="viewer-card" id="viewerCard" aria-label="Visor 3D del Gemelo Digital">
-        <div class="viewer-toolbar">
-          <div class="camera-views" role="group" aria-label="Vistas de cámara">
-            <button type="button" class="cam-btn active" data-cam="iso45">45°</button>
-            <button type="button" class="cam-btn" data-cam="front">Frente</button>
-            <button type="button" class="cam-btn" data-cam="back">Atrás</button>
-            <button type="button" class="cam-btn" data-cam="left">Izquierda</button>
-            <button type="button" class="cam-btn" data-cam="right">Derecha</button>
-            <button type="button" class="cam-btn" data-cam="top">Superior</button>
-          </div>
-          <div class="d-flex align-items-center gap-1 flex-wrap">
-            <button
-              type="button"
-              class="cam-btn"
-              id="btnResetCamera"
-              title="Reset visual — no afecta al vehículo físico"
-            >
-              Restablecer vista (solo cámara)
-            </button>
-            <button type="button" class="cam-btn" id="btnFullscreen" title="Alternar pantalla completa del visor 3D">
-              Pantalla completa
-            </button>
-          </div>
+    <!-- PANEL DE DIAGNÓSTICO COLAPSABLE -->
+    <aside id="diagPanel" class="diag-panel bg-body-tertiary border-bottom border-secondary collapse" aria-label="Detalles de diagnóstico">
+      <div class="container-fluid py-3 px-3">
+        <div class="d-flex justify-content-between align-items-center mb-2">
+          <h2 class="h6 mb-0 text-info fw-semibold">Diagnóstico de Enlace IoT</h2>
+          <button type="button" class="btn-close btn-close-white" id="btnCloseDiag" aria-label="Cerrar diagnóstico"></button>
         </div>
-
-        <div class="viewer-stage" id="twinStage">
-          <div class="viewer-overlay-top">
-            <span class="overlay-badge overlay-badge-pose" id="badgePoseStatus">Pose estimada (sin sensores físicos)</span>
-            <div class="d-flex gap-1 flex-wrap">
-              <span class="overlay-badge" id="badgeFps">FPS: --</span>
-              <span class="overlay-badge" id="badgeLatency">WSS→render: -- ms</span>
+        <div class="row g-2 small font-monospace">
+          <div class="col-12 col-md-6">
+            <div class="diag-item p-2 rounded bg-dark border border-secondary-subtle">
+              <span class="text-secondary d-block">Base REST:</span>
+              <span class="text-break text-warning" id="diagRestUrl">--</span>
             </div>
           </div>
-          <div class="viewer-overlay-bottom">
-            <span class="overlay-badge" id="badgeMotionState">Estado: Detener (12) · Orugas 0.00 m/s</span>
-            <span class="overlay-badge" id="badgeViewerHealth">Cargando modelo 3D...</span>
+          <div class="col-12 col-md-6">
+            <div class="diag-item p-2 rounded bg-dark border border-secondary-subtle">
+              <span class="text-secondary d-block">Canal WSS:</span>
+              <span class="text-break text-warning" id="diagWssUrl">--</span>
+            </div>
+          </div>
+          <div class="col-6 col-md-3">
+            <div class="diag-item p-2 rounded bg-dark border border-secondary-subtle">
+              <span class="text-secondary d-block">Latencia API:</span>
+              <span id="diagLatency" class="text-white">-- ms</span>
+            </div>
+          </div>
+          <div class="col-6 col-md-3">
+            <div class="diag-item p-2 rounded bg-dark border border-secondary-subtle">
+              <span class="text-secondary d-block">Último HTTP:</span>
+              <span id="diagHttpStatus" class="text-white">--</span>
+            </div>
+          </div>
+          <div class="col-6 col-md-3">
+            <div class="diag-item p-2 rounded bg-dark border border-secondary-subtle">
+              <span class="text-secondary d-block">Reconexiones WS:</span>
+              <span id="diagWsReconnects" class="text-white">0</span>
+            </div>
+          </div>
+          <div class="col-6 col-md-3">
+            <div class="diag-item p-2 rounded bg-dark border border-secondary-subtle">
+              <span class="text-secondary d-block">Último WSS:</span>
+              <span id="diagLastWsMsg" class="text-white text-truncate d-block">Ninguno</span>
+            </div>
           </div>
         </div>
+        <div class="d-flex gap-2 mt-3">
+          <button type="button" id="btnRunDiag" class="btn btn-sm btn-info">Comprobar Enlace Ahora</button>
+        </div>
+      </div>
+    </aside>
 
-        <div class="viewer-status-bar">
-          <div class="lifecycle-steps" aria-label="Etapas de sincronización">
-            <span class="stage-chip" id="stageSolicitado">Solicitado</span>
-            <span>→</span>
-            <span class="stage-chip" id="stageAceptado">Aceptado HTTP</span>
-            <span>→</span>
-            <span class="stage-chip" id="stageWss">Evento WSS recibido</span>
-            <span>→</span>
-            <span class="stage-chip active" id="stagePose">Pose estimada (sin sensores)</span>
+    <!-- CUERPO PRINCIPAL -->
+    <main class="container-fluid px-2 py-2 flex-grow-1 main-content" id="mainContent">
+
+      <!-- VISTA 0: LOGIN REAL (JWT + bcrypt) -->
+      <section id="authView" class="auth-view is-visible" aria-label="Inicio de sesión">
+        <div class="container py-3">
+          <div class="row justify-content-center">
+            <div class="col-12 col-sm-10 col-md-7 col-lg-5">
+              <div class="card bg-body-tertiary border-secondary-subtle shadow-lg auth-card">
+                <div class="card-body p-4">
+                  <div class="auth-brand-head">
+                    <img src="./assets/icons/favicon.svg" alt="" width="34" height="34" class="auth-brand-logo" />
+                    <div class="min-w-0">
+                      <h2 class="auth-brand-title mb-0">Acceso a la Plataforma IoT</h2>
+                      <small class="auth-brand-sub text-truncate">Control, telemetría y gestión en la nube</small>
+                    </div>
+                  </div>
+
+                  <!-- Alternador limpio: Iniciar sesión / Crear cuenta -->
+                  <div class="btn-group w-100 mb-3" role="group" aria-label="Modo de acceso">
+                    <button type="button" class="btn btn-sm btn-primary" id="authTabLogin" aria-pressed="true">
+                      <i class="bi bi-box-arrow-in-right me-1" aria-hidden="true"></i>Iniciar sesión
+                    </button>
+                    <button type="button" class="btn btn-sm btn-outline-secondary" id="authTabRegister" aria-pressed="false">
+                      <i class="bi bi-person-plus me-1" aria-hidden="true"></i>Crear cuenta
+                    </button>
+                  </div>
+
+                  <div class="alert alert-danger py-2 small" id="loginErrorBox" role="alert" hidden></div>
+
+                  <form id="formLogin" novalidate>
+                    <div class="auth-field">
+                      <label for="loginCorreo" class="form-label small text-secondary">Correo electrónico</label>
+                      <input type="email" class="form-control" id="loginCorreo" name="correo" autocomplete="username" placeholder="usuario@dominio.com" required />
+                    </div>
+                    <div class="auth-field">
+                      <label for="loginPassword" class="form-label small text-secondary">Contraseña</label>
+                      <input type="password" class="form-control" id="loginPassword" name="password" autocomplete="current-password" required />
+                    </div>
+                    <button type="submit" class="btn btn-primary w-100 fw-semibold">
+                      <i class="bi bi-box-arrow-in-right me-1" aria-hidden="true"></i>Iniciar Sesión
+                    </button>
+                  </form>
+
+                  <div class="alert alert-danger py-2 small" id="registerErrorBox" role="alert" hidden></div>
+
+                  <form id="formRegister" novalidate hidden>
+                    <div class="auth-field">
+                      <label for="regNombre" class="form-label small text-secondary">Nombre completo</label>
+                      <input type="text" class="form-control form-control-sm" id="regNombre" name="nombre" autocomplete="name" maxlength="100" placeholder="Ej. Ana López" required />
+                    </div>
+                    <div class="auth-field">
+                      <label for="regCorreo" class="form-label small text-secondary">Correo electrónico</label>
+                      <input type="email" class="form-control form-control-sm" id="regCorreo" name="correo" autocomplete="email" maxlength="150" placeholder="cliente@dominio.com" required />
+                    </div>
+                    <div class="auth-field">
+                      <label for="regPassword" class="form-label small text-secondary">Contraseña (mín. 8 caracteres)</label>
+                      <input type="password" class="form-control form-control-sm" id="regPassword" name="password" autocomplete="new-password" minlength="8" maxlength="72" required />
+                    </div>
+                    <div class="auth-field">
+                      <label for="regPasswordConfirm" class="form-label small text-secondary">Confirmar contraseña</label>
+                      <input type="password" class="form-control form-control-sm" id="regPasswordConfirm" name="password_confirm" autocomplete="new-password" minlength="8" maxlength="72" required />
+                    </div>
+                    <button type="submit" class="btn btn-success w-100 fw-semibold">
+                      <i class="bi bi-person-check me-1" aria-hidden="true"></i>Crear cuenta de cliente
+                    </button>
+                  </form>
+
+                  <!-- Google Identity Services (solo visible si backend expone GOOGLE_CLIENT_ID) -->
+                  <div id="googleSignInWrap" class="auth-google-wrap" hidden>
+                    <div class="auth-divider" role="separator">
+                      <span>o continuar con</span>
+                    </div>
+                    <div class="google-btn-shell">
+                      <div id="googleBtnContainer" class="google-btn-inner"></div>
+                    </div>
+                  </div>
+
+                  <div class="auth-guest-footer">
+                    <button type="button" id="btnGoGuestCatalog" class="btn btn-outline-info btn-sm w-100 auth-guest-btn">
+                      <i class="bi bi-shop me-1" aria-hidden="true"></i>Probar vehículos en Exhibición (Invitado)
+                    </button>
+                    <a id="btnAuthGemeloDemo" href="./gemelo.html" class="btn btn-outline-secondary btn-sm w-100 mt-1 auth-guest-btn">
+                      <i class="bi bi-badge-3d me-1" aria-hidden="true"></i>Probar Gemelo Digital 3D (Modo DEMO)
+                    </a>
+                  </div>
+                </div>
+              </div>
+            </div>
           </div>
-          <span class="text-secondary" id="poseCoordsText">X: 0.000 m · Z: 0.000 m · Rumbo: 0°</span>
         </div>
       </section>
 
-      <!-- Columna 2: Controlador Unificado de 4 Modalidades -->
-      <aside class="control-card" aria-label="Controlador unificado de 4 modalidades">
-        <div>
-          <div class="d-flex justify-content-between align-items-center mb-1">
-            <span class="small fw-bold text-uppercase text-info">Modalidad activa (exclusiva)</span>
-            <span class="badge text-bg-dark border border-secondary" id="activeModalityBadge">Joystick (4.1)</span>
+      <!-- VISTA CATÁLOGO PÚBLICO / EXHIBICIÓN (Fase 4: reserva exclusiva temporal de invitado) -->
+      <section id="guestView" class="guest-view" aria-label="Catálogo público y exhibición" hidden>
+        <div class="container-fluid px-2 py-2 guest-shell">
+          <div class="guest-topbar mb-2">
+            <div class="guest-topbar-title min-w-0">
+              <h2 class="h6 text-white fw-bold mb-0"><i class="bi bi-shop me-1 text-info" aria-hidden="true"></i>Catálogo IoT en Exhibición</h2>
+              <small class="text-secondary d-block text-truncate">Modelos disponibles y reserva temporal en vivo</small>
+            </div>
+            <div class="guest-topbar-controls">
+              <div class="d-flex align-items-center gap-1">
+                <label for="guestDuracionSelect" class="small text-secondary mb-0 text-nowrap">Prueba:</label>
+                <select id="guestDuracionSelect" class="form-select form-select-sm" style="width: auto;">
+                  <option value="60">1 min (60 s)</option>
+                  <option value="180" selected>3 min (180 s)</option>
+                  <option value="300">5 min (300 s)</option>
+                </select>
+              </div>
+              <button type="button" id="btnRefreshGuestCatalog" class="btn btn-sm btn-outline-info">
+                <i class="bi bi-arrow-clockwise me-1" aria-hidden="true"></i>Actualizar
+              </button>
+              <button type="button" id="btnBackToLogin" class="btn btn-sm btn-outline-secondary">
+                <i class="bi bi-person-lock me-1" aria-hidden="true"></i>Ingresar
+              </button>
+            </div>
           </div>
-          <div class="modality-tabs" role="tablist" aria-label="Selector de modalidad de entrada">
-            <button type="button" class="modality-tab active" data-modality="joystick" role="tab" aria-selected="true">Joystick</button>
-            <button type="button" class="modality-tab" data-modality="vision" role="tab" aria-selected="false">Visión</button>
-            <button type="button" class="modality-tab" data-modality="sensors" role="tab" aria-selected="false">Sensores</button>
-            <button type="button" class="modality-tab" data-modality="voice" role="tab" aria-selected="false">Voz IA</button>
+
+          <div class="guest-catalog-grid">
+            <section class="guest-catalog-section" aria-label="Modelos disponibles">
+              <h3 class="h6 text-info mb-2">Modelos Disponibles</h3>
+              <div class="row g-2" id="guestModelosGrid"></div>
+            </section>
+
+            <section class="guest-catalog-section" aria-label="Unidades en exhibición">
+              <h3 class="h6 text-info mb-2">Unidades en Exhibición</h3>
+              <div class="row g-2" id="guestExhibicionGrid"></div>
+            </section>
           </div>
         </div>
+      </section>
 
-        <div class="safety-banner d-none" id="inlineSafetyAlert" role="alert"></div>
-
-        <!-- Modalidad 1: Joystick / Botonera táctil (4.1) -->
-        <section class="modality-pane active" id="pane-joystick" aria-label="Modalidad Joystick y Botonera táctil">
-          <div class="small text-secondary">
-            Mantén pulsado para mover o usa teclado (<kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> / Flechas / <kbd>Q</kbd><kbd>E</kbd> pala). Al soltar se emite <strong>DETENER (12)</strong>.
+      <!-- VISTA MIS VEHÍCULOS (USUARIO TIENDA / COMPRADOR — vista enfocada sin duplicados) -->
+      <section id="userVehiclesView" class="user-vehicles-view" aria-label="Mis vehículos" hidden>
+        <div class="container-fluid px-2 py-2">
+          <div class="uv-topbar d-flex align-items-center justify-content-between gap-2 mb-2">
+            <h2 class="h6 text-white fw-bold mb-0"><i class="bi bi-truck me-1 text-info" aria-hidden="true"></i>Mis Vehículos</h2>
+            <button type="button" id="btnRefreshMisVehiculos" class="btn btn-sm btn-outline-secondary" title="Actualizar lista de unidades" aria-label="Actualizar lista de unidades">
+              <i class="bi bi-arrow-clockwise" aria-hidden="true"></i>
+              <span class="d-none d-sm-inline ms-1">Actualizar</span>
+            </button>
           </div>
 
-          <div class="dpad-grid" role="group" aria-label="Tracción y dirección">
-            <button type="button" class="ctrl-btn" data-cmd="8" data-hold="true">↖ Diagonal izq.<small>Cód. 8</small></button>
-            <button type="button" class="ctrl-btn" data-cmd="1" data-hold="true">↑ Avanzar<small>Cód. 1</small></button>
-            <button type="button" class="ctrl-btn" data-cmd="7" data-hold="true">↗ Diagonal der.<small>Cód. 7</small></button>
+          <div class="alert alert-danger py-2 small" id="userVehiclesAlert" role="alert" hidden></div>
 
-            <button type="button" class="ctrl-btn" data-cmd="4" data-hold="true">↺ Girar izq.<small>Cód. 4</small></button>
-            <button type="button" class="ctrl-btn stop-center" data-cmd="12">■ DETENER<small>Cód. 12</small></button>
-            <button type="button" class="ctrl-btn" data-cmd="3" data-hold="true">↻ Girar der.<small>Cód. 3</small></button>
+          <div class="row g-2" id="userVehiclesGrid"></div>
 
-            <button type="button" class="ctrl-btn" data-cmd="5" data-hold="true">▲ Alzar pala<small>Cód. 5</small></button>
-            <button type="button" class="ctrl-btn" data-cmd="2" data-hold="true">↓ Retroceder<small>Cód. 2</small></button>
-            <button type="button" class="ctrl-btn" data-cmd="6" data-hold="true">▼ Bajar pala<small>Cód. 6</small></button>
+          <!-- WORKSPACE ENFOCADO DE LA UNIDAD SELECCIONADA -->
+          <div id="userUnitWorkspace" class="mt-1" hidden>
+            <div class="card border-secondary-subtle shadow-sm mb-2 uv-focus-header">
+              <div class="card-body p-2 px-3 d-flex flex-wrap align-items-center justify-content-between gap-2">
+                <div class="d-flex flex-wrap align-items-center gap-2 min-w-0">
+                  <button type="button" id="btnUserBackToList" class="btn btn-sm btn-outline-secondary" hidden>
+                    <i class="bi bi-arrow-left me-1" aria-hidden="true"></i>Unidades
+                  </button>
+                  <strong class="text-white small text-truncate" id="userWorkspaceTitle">Unidad seleccionada</strong>
+                  <span class="hw-indicator hw-indicator--unknown" id="userWorkspaceHardwareBadge"><span class="hw-dot" aria-hidden="true"></span>ESP8266 · Sin verificar</span>
+                  <span class="badge bg-warning-subtle text-warning border border-warning-subtle" id="userWorkspaceEstado">VENDIDO</span>
+                </div>
+                <div class="d-flex flex-wrap align-items-center gap-2 uv-focus-actions">
+                  <button type="button" id="btnUserWorkspaceControl" class="btn btn-sm btn-primary">
+                    <i class="bi bi-controller me-1" aria-hidden="true"></i>Controlar
+                  </button>
+                  <button type="button" id="btnUserWorkspaceMonitor" class="btn btn-sm btn-outline-info">
+                    <i class="bi bi-activity me-1" aria-hidden="true"></i>Monitoreo
+                  </button>
+                  <button type="button" id="btnUserWorkspaceToggleExhibicion" class="btn btn-sm btn-outline-success">
+                    <i class="bi bi-shop me-1" aria-hidden="true"></i>Exhibición
+                  </button>
+                </div>
+              </div>
+            </div>
+
+            <ul class="nav nav-tabs admin-tabs uv-segmented-tabs" role="tablist">
+              <li class="nav-item" role="presentation">
+                <button class="nav-link active" id="userTabComandos" data-bs-toggle="tab" data-bs-target="#userPaneComandos" type="button" role="tab">
+                  <i class="bi bi-stopwatch me-1" aria-hidden="true"></i><span>Comandos</span>
+                </button>
+              </li>
+              <li class="nav-item" role="presentation">
+                <button class="nav-link" id="userTabDemos" data-bs-toggle="tab" data-bs-target="#userPaneDemos" type="button" role="tab">
+                  <i class="bi bi-collection-play me-1" aria-hidden="true"></i><span>Demos</span>
+                </button>
+              </li>
+              <li class="nav-item" role="presentation">
+                <button class="nav-link" id="userTabSoporte" data-bs-toggle="tab" data-bs-target="#userPaneSoporte" type="button" role="tab">
+                  <i class="bi bi-life-preserver me-1" aria-hidden="true"></i><span>Soporte</span>
+                </button>
+              </li>
+            </ul>
+
+            <div class="tab-content bg-body-tertiary border border-top-0 border-secondary-subtle rounded-bottom p-2">
+              <!-- TAB 1: COMANDOS BASE + TEMPORIZADOS PROPIOS -->
+              <div class="tab-pane fade show active" id="userPaneComandos" role="tabpanel">
+                <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
+                  <div>
+                    <h3 class="h6 text-info mb-0">Mis Movimientos Personalizados Temporizados</h3>
+                    <small class="text-secondary">Duración 1..10000 ms sobre capacidades permitidas del modelo · Aparecen también en Control</small>
+                  </div>
+                  <button type="button" id="btnUserNewTimedCmd" class="btn btn-sm btn-primary">
+                    <i class="bi bi-plus-lg me-1" aria-hidden="true"></i>Nuevo movimiento temporizado
+                  </button>
+                </div>
+
+                <div class="table-responsive monitor-table-responsive mb-3">
+                  <table class="table table-sm table-hover align-middle monitor-table">
+                    <thead>
+                      <tr>
+                        <th>Nombre</th>
+                        <th class="text-center">Acción física</th>
+                        <th class="text-center">Duración</th>
+                        <th class="text-center">Invitado</th>
+                        <th class="text-end">Acciones</th>
+                      </tr>
+                    </thead>
+                    <tbody id="userTimedCommandsBody"></tbody>
+                  </table>
+                </div>
+
+                <h3 class="h6 text-secondary mb-2">Comandos Físicos Base (de fábrica · solo lectura)</h3>
+                <div class="table-responsive monitor-table-responsive">
+                  <table class="table table-sm table-hover align-middle monitor-table">
+                    <thead>
+                      <tr>
+                        <th class="text-center">Físico</th>
+                        <th>Nombre</th>
+                        <th class="text-center">Tipo</th>
+                        <th class="text-center">Invitado</th>
+                        <th class="text-end">Acción</th>
+                      </tr>
+                    </thead>
+                    <tbody id="userBaseCommandsBody"></tbody>
+                  </table>
+                </div>
+              </div>
+
+              <!-- TAB 2: EDITOR VISUAL TÁCTIL DE DEMOS PRIVADAS -->
+              <div class="tab-pane fade" id="userPaneDemos" role="tabpanel">
+                <div class="row g-3">
+                  <div class="col-12 col-lg-5">
+                    <div class="d-flex justify-content-between align-items-center mb-2">
+                      <h3 class="h6 text-info mb-0">Demos de la unidad</h3>
+                      <button type="button" id="btnUserNewDemo" class="btn btn-sm btn-primary">
+                        <i class="bi bi-plus-lg me-1" aria-hidden="true"></i>Nueva demo privada
+                      </button>
+                    </div>
+                    <div id="userDemosList"></div>
+                  </div>
+                  <div class="col-12 col-lg-7">
+                    <div class="card bg-dark border-secondary-subtle">
+                      <div class="card-header py-2 d-flex flex-wrap justify-content-between align-items-center gap-2">
+                        <div class="min-w-0">
+                          <strong class="text-white small d-block text-truncate" id="userDemoEditorTitle">Selecciona o crea una demo</strong>
+                          <div class="d-flex flex-wrap gap-2 mt-1">
+                            <span class="badge text-bg-secondary" id="userDemoStepCount">0 pasos</span>
+                            <span class="badge bg-info-subtle text-info border border-info-subtle font-monospace" id="userDemoTotalDuration">Duración total: 0.00 s</span>
+                          </div>
+                        </div>
+                        <div class="d-flex flex-wrap gap-1">
+                          <button type="button" id="btnUserAddStep" class="btn btn-sm btn-outline-info" disabled>
+                            <i class="bi bi-plus-circle me-1" aria-hidden="true"></i>Agregar paso
+                          </button>
+                          <button type="button" id="btnUserRunDemo" class="btn btn-sm btn-success" disabled>
+                            <i class="bi bi-play-fill me-1" aria-hidden="true"></i>Probar demo
+                          </button>
+                          <button type="button" id="btnUserStopDemo" class="btn btn-sm btn-outline-danger" disabled>
+                            <i class="bi bi-stop-fill me-1" aria-hidden="true"></i>Detener
+                          </button>
+                        </div>
+                      </div>
+                      <div class="card-body p-2" id="userDemoStepsWrap"></div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              <!-- TAB 3: AUTORIZACIÓN TEMPORAL DE SOPORTE AL ADMIN -->
+              <div class="tab-pane fade" id="userPaneSoporte" role="tabpanel">
+                <div class="alert alert-warning py-2 small d-none flex-wrap align-items-center justify-content-between gap-2" id="userSoporteExhibicionNotice" role="alert" hidden>
+                  <span><i class="bi bi-exclamation-triangle me-1" aria-hidden="true"></i><span id="userSoporteNoticeText">Esta unidad está en modo EXHIBICIÓN. Para otorgar soporte temporal al administrador primero regrésala a estado VENDIDO.</span></span>
+                  <button type="button" id="btnUserSoporteVolverVendido" class="btn btn-sm btn-warning text-dark fw-semibold">
+                    Volver a VENDIDO
+                  </button>
+                </div>
+
+                <form id="formUserSoporte" class="card bg-dark border-secondary-subtle p-3 mb-3" novalidate>
+                  <h3 class="h6 text-info mb-2">Otorgar soporte técnico temporal al Administrador</h3>
+                  <div class="row g-2 align-items-end">
+                    <div class="col-12 col-md-6">
+                      <label for="userSoporteMotivo" class="form-label small">Motivo del diagnóstico <span class="text-danger">*</span></label>
+                      <input type="text" class="form-control form-control-sm" id="userSoporteMotivo" name="motivo" maxlength="255" placeholder="Ej. Revisión de calibración de pala y giro" required />
+                    </div>
+                    <div class="col-6 col-md-3">
+                      <label for="userSoporteMinutos" class="form-label small">Duración (min) <span class="text-danger">*</span></label>
+                      <input type="number" class="form-control form-control-sm" id="userSoporteMinutos" name="duracion_minutos" min="1" max="1440" value="30" required />
+                    </div>
+                    <div class="col-6 col-md-3">
+                      <button type="submit" class="btn btn-sm btn-success w-100 fw-semibold">
+                        <i class="bi bi-shield-check me-1" aria-hidden="true"></i>Otorgar soporte
+                      </button>
+                    </div>
+                  </div>
+                  <div class="d-flex flex-wrap align-items-center gap-1 mt-2">
+                    <span class="small text-secondary me-1">Atajos:</span>
+                    <button type="button" class="btn btn-sm btn-outline-secondary py-0 px-2" data-soporte-min="15">15 min</button>
+                    <button type="button" class="btn btn-sm btn-outline-secondary py-0 px-2" data-soporte-min="30">30 min</button>
+                    <button type="button" class="btn btn-sm btn-outline-secondary py-0 px-2" data-soporte-min="60">60 min</button>
+                    <button type="button" class="btn btn-sm btn-outline-secondary py-0 px-2" data-soporte-min="120">2 h</button>
+                  </div>
+                </form>
+
+                <h3 class="h6 text-secondary mb-2">Historial de autorizaciones de soporte</h3>
+                <div class="table-responsive monitor-table-responsive">
+                  <table class="table table-sm table-hover align-middle monitor-table">
+                    <thead>
+                      <tr>
+                        <th class="text-center">Estado</th>
+                        <th>Motivo</th>
+                        <th class="text-center">Inicio</th>
+                        <th class="text-center">Expira</th>
+                        <th class="text-end">Acciones</th>
+                      </tr>
+                    </thead>
+                    <tbody id="userSoporteBody"></tbody>
+                  </table>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- LOBBY (MÓVIL · 4.1 conservado intacto) -->
+      <section id="lobbyView" class="lobby-view" aria-label="Panel de estado y conexión" hidden>
+        <div class="lobby-shell">
+          <header class="lobby-header">
+            <div class="brand-lockup d-flex align-items-center gap-2">
+              <img src="./assets/icons/favicon.svg" alt="" class="header-logo" width="32" height="32" />
+              <div>
+                <span class="lobby-kicker d-block">Control remoto</span>
+                <h2 class="lobby-title" id="lobbyVehicleTitle">Grúa RC · Vehículo #1</h2>
+              </div>
+            </div>
+            <span class="lobby-vehicle-state" data-lobby="vehicleState">Detenido</span>
+          </header>
+
+          <div class="lobby-status">
+            <div class="lobby-hero">
+              <span class="lobby-hero-label">Estado del vehículo</span>
+              <strong class="lobby-hero-state" data-lobby="vehicleState">Detenido</strong>
+            </div>
+            <div class="lobby-channels" role="list" aria-label="Estado de canales">
+              <div class="lobby-channel" role="listitem">
+                <span class="status-led led-gray" data-lobby-led="wss" aria-hidden="true"></span>
+                <div class="lobby-channel-text">
+                  <span class="lobby-channel-name">WebSocket</span>
+                  <span class="lobby-channel-detail" data-lobby-detail="wss">En espera</span>
+                </div>
+              </div>
+              <div class="lobby-channel" role="listitem">
+                <span class="status-led led-amber" data-lobby-led="aws" aria-hidden="true"></span>
+                <div class="lobby-channel-text">
+                  <span class="lobby-channel-name">Servidor AWS</span>
+                  <span class="lobby-channel-detail" data-lobby-detail="aws">Verificando...</span>
+                </div>
+              </div>
+              <div class="lobby-channel" role="listitem">
+                <span class="status-led led-amber" data-lobby-led="rds" aria-hidden="true"></span>
+                <div class="lobby-channel-text">
+                  <span class="lobby-channel-name">Amazon RDS</span>
+                  <span class="lobby-channel-detail" data-lobby-detail="rds">Verificando...</span>
+                </div>
+              </div>
+            </div>
+
+            <dl class="lobby-metrics">
+              <div><dt>Latencia API</dt><dd data-diag="latency">-- ms</dd></div>
+              <div><dt>Último HTTP</dt><dd data-diag="httpStatus">--</dd></div>
+              <div><dt>Reconexiones WS</dt><dd data-diag="wsReconnects">0</dd></div>
+              <div><dt>Hardware ESP8266</dt><dd id="lobbyHardwareState">Sin verificar</dd></div>
+              <div><dt>Rutinas</dt><dd data-lobby="demoCount">--</dd></div>
+            </dl>
           </div>
 
-          <div class="aux-grid" role="group" aria-label="Funciones auxiliares y energía">
-            <button type="button" class="ctrl-btn" data-cmd="9">💡 Luces LED<small>Cód. 9</small></button>
-            <button type="button" class="ctrl-btn" data-cmd="10">🔊 Sonido<small>Cód. 10</small></button>
-            <button type="button" class="ctrl-btn" data-cmd="11">▶ Demo fábrica<small>Cód. 11</small></button>
-            <button type="button" class="ctrl-btn" data-cmd="13">⚡ Encender<small>Cód. 13</small></button>
-            <button type="button" class="ctrl-btn" data-cmd="14">⏻ Apagar<small>Cód. 14</small></button>
-            <button type="button" class="ctrl-btn" id="btnQuickResetPose" title="Solo reinicia la pose del simulador local">↺ Reset pose visual<small>Solo simulador</small></button>
-          </div>
-        </section>
-
-        <!-- Modalidad 2: Visión por Computadora (5.1) -->
-        <section class="modality-pane" id="pane-vision" aria-label="Modalidad Visión por Computadora">
-          <div class="d-flex justify-content-between align-items-center gap-2 flex-wrap">
-            <div class="d-flex gap-1">
-              <button type="button" class="btn btn-sm btn-info fw-semibold" id="btnCvStart">Iniciar cámara</button>
-              <button type="button" class="btn btn-sm btn-outline-secondary" id="btnCvStop" disabled>Detener</button>
-              <button type="button" class="btn btn-sm btn-outline-warning" id="btnCvCalibrate" disabled>Calibrar neutral</button>
-            </div>
-            <select class="form-select form-select-sm form-select-dark w-auto" id="cvHandMode" aria-label="Modo de manos">
-              <option value="two_hands">2 Manos</option>
-              <option value="one_hand">1 Mano</option>
-            </select>
+          <div class="lobby-endpoints">
+            <div><span>REST</span><code data-diag="restUrl">--</code></div>
+            <div><span>WSS</span><code data-diag="wssUrl">--</code></div>
+            <div><span>Último</span><code data-diag="lastWsMessage">Ninguno</code></div>
           </div>
 
-          <div class="cv-stage">
-            <video id="cvVideo" class="cv-video mirrored" playsinline muted></video>
-            <canvas id="cvCanvas" class="cv-canvas"></canvas>
+          <div class="lobby-actions">
+            <button type="button" id="btnLobbyCheck" class="btn btn-outline-info lobby-check-btn">
+              <i class="bi bi-arrow-repeat" aria-hidden="true"></i>
+              <span>Comprobar enlace</span>
+            </button>
+            <button type="button" id="btnEnterMando" class="btn btn-primary lobby-enter-btn">
+              <i class="bi bi-controller" aria-hidden="true"></i>
+              <span>Entrar al modo mando</span>
+            </button>
+            <nav class="lobby-nav" aria-label="Otras vistas de la aplicación">
+              <button type="button" class="btn btn-outline-secondary lobby-nav-btn" data-view-switch="user-vehicles" data-roles="USUARIO">
+                <i class="bi bi-truck" aria-hidden="true"></i>
+                <span>Mis Vehículos</span>
+              </button>
+              <button type="button" class="btn btn-outline-secondary lobby-nav-btn" data-view-switch="guest" data-roles="INVITADO">
+                <i class="bi bi-shop" aria-hidden="true"></i>
+                <span>Exhibición</span>
+              </button>
+              <button type="button" class="btn btn-outline-secondary lobby-nav-btn" data-view-switch="monitor" data-roles="ADMIN,USUARIO">
+                <i class="bi bi-activity" aria-hidden="true"></i>
+                <span>Monitoreo</span>
+              </button>
+              <button type="button" class="btn btn-outline-secondary lobby-nav-btn" data-view-switch="admin" data-roles="ADMIN">
+                <i class="bi bi-gear" aria-hidden="true"></i>
+                <span>Admin</span>
+              </button>
+              <button type="button" class="btn btn-outline-danger lobby-nav-btn" id="btnLobbyLogout" data-action="logout" data-roles="ADMIN,USUARIO,INVITADO">
+                <i class="bi bi-box-arrow-right" aria-hidden="true"></i>
+                <span>Salir</span>
+              </button>
+            </nav>
           </div>
 
-          <div class="telemetry-grid">
-            <div class="telemetry-box">
-              <span class="telemetry-label">Estado CV / MediaPipe</span>
-              <span class="telemetry-value small" id="cvStatusText">Inactivo</span>
+          <p class="lobby-footnote">Al entrar se activa pantalla completa y orientación horizontal.</p>
+        </div>
+      </section>
+
+      <!-- MODO MANDO (barra fija en flujo normal sin empalme sobre DETENER) -->
+      <section id="mandoView" class="mando-view flex-column" aria-label="Modo mando" hidden>
+        <div class="mando-status-bar mando-topbar" id="mandoStatusBar">
+          <div class="mando-topbar-left">
+            <button type="button" id="btnExitMando" class="btn btn-outline-secondary btn-sm mando-exit-btn" aria-label="Volver de modo mando" title="Volver">
+              <i class="bi bi-arrow-left" aria-hidden="true"></i>
+              <span class="d-none d-sm-inline ms-1">Salir</span>
+            </button>
+            <span class="mando-unit-name text-truncate" id="mandoUnitName">Grúa RC IoT</span>
+          </div>
+          <div class="mando-leds-group" aria-label="Estado rápido de enlace">
+            <span class="mando-led" id="mandoLedWss" title="WebSocket WSS"><span class="status-led led-gray"></span><small class="mando-led-tag">WSS</small></span>
+            <span class="mando-led" id="mandoLedAws" title="API AWS"><span class="status-led led-gray"></span><small class="mando-led-tag">AWS</small></span>
+            <span class="mando-led" id="mandoLedRds" title="Amazon RDS"><span class="status-led led-gray"></span><small class="mando-led-tag">RDS</small></span>
+          </div>
+          <div class="mando-topbar-right">
+            <a id="btnMandoOpenGemelo" href="./gemelo.html" class="btn btn-outline-info btn-sm mando-top-btn" title="Abrir en Gemelo 3D (4 modalidades)">
+              <i class="bi bi-badge-3d" aria-hidden="true"></i>
+              <span class="d-none d-sm-inline ms-1">Gemelo 3D</span>
+            </a>
+            <button type="button" id="btnToggleDemoDrawer" class="btn btn-outline-info btn-sm mando-top-btn" aria-expanded="false" aria-controls="demoCard" title="Ver detalles y pasos de rutina">
+              <i class="bi bi-collection-play" aria-hidden="true"></i>
+              <span class="d-none d-sm-inline ms-1">Rutinas</span>
+            </button>
+            <button type="button" id="btnToggleFullscreen" class="btn btn-outline-secondary btn-sm mando-top-btn" aria-pressed="false" aria-label="Pantalla completa" title="Pantalla completa">
+              <i class="bi bi-fullscreen" aria-hidden="true"></i>
+            </button>
+          </div>
+        </div>
+        <div id="mandoDrawerBackdrop" class="mando-drawer-backdrop" aria-hidden="true"></div>
+
+        <div class="mando-layout" id="mandoLayout">
+          <!-- COLUMNA IZQUIERDA: JOYSTICK -->
+          <section class="mando-col mando-col-left d-flex flex-column p-2" id="joystickPanel" aria-label="Control por joystick">
+            <section class="command-banner desktop-detail mb-2 p-2 rounded border border-secondary-subtle align-items-center justify-content-between" aria-live="polite">
+              <div class="d-flex align-items-center gap-2">
+                <span class="pulse-indicator" id="pulseIndicator"></span>
+                <div>
+                  <span class="small text-secondary d-block">Estado del Vehículo:</span>
+                  <strong class="text-light" id="activeCommandText">VEHÍCULO DETENIDO</strong>
+                </div>
+              </div>
+              <div class="text-end d-flex flex-column align-items-end gap-1">
+                <div>
+                  <span class="small text-secondary d-block">Último Comando:</span>
+                  <span class="badge text-bg-dark border border-secondary font-monospace" id="activeCommandId">ID: 12</span>
+                </div>
+                <span class="badge text-bg-dark border border-secondary text-secondary" id="controlHardwareBadge" title="Estado físico real del ESP8266 en /ws/dispositivo (independiente del WSS del navegador)">Hardware ESP8266: Sin verificar</span>
+                <a id="btnMandoDesktopGemelo" href="./gemelo.html" class="btn btn-outline-info btn-sm py-0 px-2" title="Abrir unidad activa en Gemelo Digital 3D (4 modalidades)">
+                  <i class="bi bi-badge-3d me-1" aria-hidden="true"></i>Abrir en Gemelo 3D
+                </a>
+              </div>
+            </section>
+
+            <div class="card bg-body-tertiary border-secondary-subtle shadow-sm joystick-card">
+              <div class="card-header py-2 d-flex justify-content-between align-items-center">
+                <span class="fw-semibold text-white small"><i class="bi bi-joystick me-1 text-primary" aria-hidden="true"></i>Dirección (Joystick Táctil)</span>
+                <span class="badge text-bg-secondary small" id="joystickStateBadge">Listo</span>
+              </div>
+              <div class="card-body p-2 d-flex flex-column align-items-center justify-content-center position-relative">
+                <div class="joystick-wrapper position-relative" id="joystickTrack" role="application" aria-label="Joystick de dirección" tabindex="0">
+                  <div class="joystick-ring"></div>
+                  <div class="joystick-guide joystick-guide--n" id="joystickGuideN" data-dir="1" title="Avanzar (1)">▲</div>
+                  <div class="joystick-guide joystick-guide--s" id="joystickGuideS" data-dir="2" title="Retroceder (2)">▼</div>
+                  <div class="joystick-guide joystick-guide--e" id="joystickGuideE" data-dir="7" title="Avanzar derecha (7)">↗</div>
+                  <div class="joystick-guide joystick-guide--w" id="joystickGuideW" data-dir="8" title="Avanzar izquierda (8)">↖</div>
+                  <div class="joystick-deadzone-indicator"></div>
+                  <div class="joystick-knob" id="joystickKnob"><div class="knob-core"></div></div>
+                </div>
+                <div class="joystick-hint text-center mt-3">
+                  <p class="small text-secondary mb-1 desktop-detail" id="joystickHelpText">
+                    Arrastra o usa <span class="text-info fw-semibold">WASD / flechas</span>. Al soltar, se frena (12).
+                  </p>
+                  <span class="small font-monospace text-muted desktop-detail keyboard-hint">Espacio o Esc = paro inmediato</span>
+                </div>
+              </div>
             </div>
-            <div class="telemetry-box">
-              <span class="telemetry-label">Gesto detectado</span>
-              <span class="telemetry-value small" id="cvGestureText">Sin mano</span>
+          </section>
+
+          <!-- COLUMNA CENTRO: ENERGÍA + TEMPORIZADOS + DEMOS -->
+          <section class="mando-col mando-col-center d-flex flex-column p-2 overflow-hidden" id="centerPanel" aria-label="Energía y demos">
+            <div class="mando-center-scroll flex-grow-1">
+              <div class="card bg-body-tertiary border-secondary-subtle shadow-sm">
+                <div class="card-header py-2 d-flex justify-content-between align-items-center">
+                  <span class="fw-semibold text-white small">Energía y Accesorios</span>
+                  <span class="badge text-bg-dark border border-secondary text-secondary">Comandos 9, 10, 13, 14</span>
+                </div>
+                <div class="card-body p-2">
+                  <div id="energyCommandGrid">
+                    <button type="button" class="btn btn-action btn-sm btn-outline-info d-flex flex-column align-items-center justify-content-center is-accessory-on" data-cmd="9" id="btnLuces" aria-pressed="true">
+                      <span class="accessory-state-pill is-on" id="lucesStateBadge">ON</span>
+                      <i class="bi bi-lightbulb-fill btn-icon mb-1" aria-hidden="true"></i>
+                      <strong class="fw-semibold text-light action-name mb-0">Luces</strong>
+                    </button>
+                    <button type="button" class="btn btn-action btn-sm btn-outline-info d-flex flex-column align-items-center justify-content-center is-accessory-on" data-cmd="10" id="btnSonido" aria-pressed="true">
+                      <span class="accessory-state-pill is-on" id="sonidoStateBadge">ON</span>
+                      <i class="bi bi-megaphone-fill btn-icon mb-1" aria-hidden="true"></i>
+                      <strong class="fw-semibold text-light action-name mb-0">Sonido</strong>
+                    </button>
+                    <button type="button" class="btn btn-danger px-2 py-2 d-flex align-items-center justify-content-center stop-emergencia-btn" id="btnEmergencyStop" aria-label="Detener vehículo inmediatamente (12)">
+                      <i class="bi bi-octagon-fill fs-4" aria-hidden="true"></i>
+                      <span class="stop-label">DETENER</span>
+                    </button>
+                    <button type="button" class="btn btn-action btn-sm btn-outline-success d-flex flex-column align-items-center justify-content-center" data-cmd="13" id="btnEncender">
+                      <i class="bi bi-lightning-charge btn-icon mb-1" aria-hidden="true"></i>
+                      <strong class="fw-semibold text-light action-name mb-0">Encender</strong>
+                    </button>
+                    <button type="button" class="btn btn-action btn-sm btn-outline-danger d-flex flex-column align-items-center justify-content-center" data-cmd="14" id="btnApagar">
+                      <i class="bi bi-power btn-icon mb-1" aria-hidden="true"></i>
+                      <strong class="fw-semibold text-light action-name mb-0">Apagar</strong>
+                    </button>
+                  </div>
+                </div>
+              </div>
+
+              <!-- MOVIMIENTOS TEMPORIZADOS PERSONALIZADOS DE LA UNIDAD -->
+              <div class="card bg-body-tertiary border-secondary-subtle shadow-sm mt-2" id="timedCommandsCard" hidden>
+                <div class="card-header py-2 d-flex justify-content-between align-items-center">
+                  <span class="fw-semibold text-white small"><i class="bi bi-stopwatch me-1 text-info" aria-hidden="true"></i>Movimientos Temporizados</span>
+                </div>
+                <div class="card-body p-2">
+                  <div class="d-flex flex-wrap gap-2" id="timedCommandsGrid"></div>
+                </div>
+              </div>
+
+              <!-- RUTINAS DEMO -->
+              <div class="card bg-body-tertiary border-secondary-subtle shadow-sm demo-card mt-2" id="demoCard">
+                <div class="card-header py-2 d-flex justify-content-between align-items-center">
+                  <div class="d-flex align-items-center gap-2">
+                    <span class="demo-header-icon" aria-hidden="true"><i class="bi bi-cpu"></i></span>
+                    <div>
+                      <span class="fw-semibold text-white small d-block lh-1">Rutinas autónomas</span>
+                      <small class="demo-subtitle desktop-detail">Secuencias preprogramadas en backend</small>
+                    </div>
+                  </div>
+                  <div class="d-flex align-items-center gap-2">
+                    <span class="demo-status-pill" id="demoStatusBadge">Inactiva</span>
+                    <button type="button" id="btnCloseDemoDrawer" class="btn-close btn-close-white btn-sm mando-drawer-close" aria-label="Cerrar rutinas"></button>
+                  </div>
+                </div>
+                <div class="card-body p-2 demo-card-body">
+                  <div class="demo-picker">
+                    <i class="bi bi-sliders2 demo-picker-icon" aria-hidden="true"></i>
+                    <select id="demoSelect" class="form-select form-select-sm demo-select" aria-label="Seleccionar rutina autónoma"></select>
+                  </div>
+                  <div id="demosListContainer" class="demo-catalog desktop-detail" aria-live="polite"></div>
+                  <section id="demoTimeline" class="demo-timeline desktop-detail" aria-live="polite" aria-label="Movimientos de la rutina en tiempo real">
+                    <header class="demo-timeline-head">
+                      <span class="demo-live-dot" aria-hidden="true"></span>
+                      <div class="demo-timeline-titles">
+                        <strong id="demoTimelineTitle">Sin rutina en ejecución</strong>
+                        <small id="demoTimelineHint">Inicia una rutina para ver sus movimientos aquí.</small>
+                      </div>
+                    </header>
+                    <ol id="demoTimelineList" class="demo-timeline-list"></ol>
+                    <p id="demoTimelineEmpty" class="demo-timeline-empty">Esperando pasos del vehículo...</p>
+                  </section>
+                  <div id="demoLiveTicker" class="demo-live-ticker" role="status" aria-live="polite" title="Toca para ver historial completo de pasos" hidden>
+                    <span class="demo-live-dot" aria-hidden="true"></span>
+                    <span id="demoLiveTickerText" class="demo-live-text text-truncate"></span>
+                    <span class="demo-live-more">Pasos</span>
+                  </div>
+                  <div class="demo-actions">
+                    <button type="button" class="btn demo-btn demo-btn--start" id="btnIniciarDemo">
+                      <i class="bi bi-play-fill" aria-hidden="true"></i><span>Ejecutar</span>
+                    </button>
+                    <button type="button" class="btn demo-btn demo-btn--stop" id="btnCancelarDemo">
+                      <i class="bi bi-stop-fill" aria-hidden="true"></i><span>Detener</span>
+                    </button>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </section>
+
+          <!-- COLUMNA DERECHA: D-PAD (cableado 3/4 intacto) -->
+          <section class="mando-col mando-col-right d-flex flex-column p-2" id="dpadPanel" aria-label="Control de cruceta D-Pad">
+            <div class="card bg-body-tertiary border-secondary-subtle shadow-sm h-100">
+              <div class="card-header py-2 d-flex justify-content-between align-items-center">
+                <span class="fw-semibold text-white small">Control de Maquinaria</span>
+                <span class="badge text-bg-dark border border-secondary text-secondary">Pala · Rotación</span>
+              </div>
+              <div class="card-body p-2 d-flex align-items-center justify-content-center">
+                <div class="dpad-container" id="dpadGrid" role="group" aria-label="Cruceta de control D-Pad">
+                  <button type="button" class="btn btn-action dpad-btn dpad-up" data-cmd="5" id="btnPalaSubir" aria-label="Alzar pala (CMD 5)">
+                    <i class="bi bi-arrow-bar-up btn-icon" aria-hidden="true"></i><span class="dpad-label">Alzar</span>
+                  </button>
+                  <button type="button" class="btn btn-action dpad-btn dpad-left" data-cmd="3" id="btnGirarIzq" aria-label="Girar izquierda (CMD 3)">
+                    <i class="bi bi-arrow-counterclockwise btn-icon" aria-hidden="true"></i><span class="dpad-label">Izq.</span>
+                  </button>
+                  <button type="button" class="btn btn-action dpad-btn dpad-down" data-cmd="6" id="btnPalaBajar" aria-label="Bajar pala (CMD 6)">
+                    <i class="bi bi-arrow-bar-down btn-icon" aria-hidden="true"></i><span class="dpad-label">Bajar</span>
+                  </button>
+                  <button type="button" class="btn btn-action dpad-btn dpad-right" data-cmd="4" id="btnGirarDer" aria-label="Girar derecha (CMD 4)">
+                    <i class="bi bi-arrow-clockwise btn-icon" aria-hidden="true"></i><span class="dpad-label">Der.</span>
+                  </button>
+                </div>
+              </div>
+            </div>
+          </section>
+        </div>
+      </section>
+
+      <!-- VISTA DE MONITOREO (4.2 conservada intacta) -->
+      <section id="monitorView" class="monitor-view" aria-label="Panel de monitoreo y telemetría" hidden>
+        <div class="container-fluid px-2 py-2 monitor-shell">
+          <div class="d-flex align-items-center justify-content-between gap-2 mb-2 monitor-vehicle-head">
+            <div class="d-flex align-items-center gap-2 min-w-0">
+              <span class="monitor-vehicle-icon" aria-hidden="true"><i class="bi bi-activity"></i></span>
+              <div class="min-w-0">
+                <h2 class="h6 mb-0 text-white fw-bold text-truncate" id="monitorVehicleTitle">Grúa RC IoT · Vehículo #1</h2>
+                <small class="text-secondary">Panel de monitoreo · Telemetría en tiempo real</small>
+              </div>
+            </div>
+            <div class="d-flex flex-wrap align-items-center gap-2">
+              <span class="badge text-bg-dark border border-secondary text-secondary" id="monitorHardwareBadge" title="Estado físico real del ESP8266 (independiente del WSS del navegador)">Hardware ESP8266: Sin verificar</span>
+              <button type="button" class="btn btn-sm btn-outline-info" id="btnRefreshMonitor">
+                <i class="bi bi-arrow-clockwise" aria-hidden="true"></i>
+                <span class="d-none d-sm-inline ms-1">Actualizar</span>
+              </button>
+              <span class="badge text-bg-primary font-monospace" id="monitorVehicleBadge">ID: 1</span>
             </div>
           </div>
-          <div class="small text-secondary">
-            Procesamiento 100 % local (MediaPipe 0.10.14). Puño cerrado = <strong>DETENER (12)</strong> inmediato. Al cambiar de modalidad se apaga la cámara automáticamente.
-          </div>
-        </section>
 
-        <!-- Modalidad 3: Sensores Inerciales (5.2) -->
-        <section class="modality-pane" id="pane-sensors" aria-label="Modalidad Sensores Inerciales">
-          <div class="d-flex gap-1 flex-wrap">
-            <button type="button" class="btn btn-sm btn-info fw-semibold" id="btnSensorsStart">Activar sensores</button>
-            <button type="button" class="btn btn-sm btn-outline-secondary" id="btnSensorsStop" disabled>Desactivar</button>
-            <button type="button" class="btn btn-sm btn-outline-warning" id="btnSensorsCalibrate">Calibrar neutral</button>
+          <div class="alert alert-warning py-2 small mb-2" id="monitorAccessNotice" role="alert" hidden>
+            <i class="bi bi-shield-lock me-1" aria-hidden="true"></i>
+            <span id="monitorAccessNoticeText"></span>
           </div>
 
-          <div class="telemetry-grid">
-            <div class="telemetry-box">
-              <span class="telemetry-label">Estado sensores</span>
-              <span class="telemetry-value small" id="sensorsStatusText">Inactivos</span>
+          <div class="monitor-grid">
+            <div class="monitor-col-left">
+              <div class="card bg-body-tertiary border-secondary-subtle shadow-sm monitor-last-movement mb-0" id="monitorLastMovementCard">
+                <div class="card-header py-2 d-flex justify-content-between align-items-center">
+                  <span class="fw-semibold text-white small"><i class="bi bi-clock-history me-1" aria-hidden="true"></i>Último Movimiento</span>
+                  <span class="badge text-bg-dark border border-secondary monitor-last-status" id="monitorLastMovementStatus">Sin datos</span>
+                </div>
+                <div class="card-body p-2">
+                  <div class="row align-items-center g-2">
+                    <div class="col-12 col-md-5 d-flex flex-column align-items-center text-center">
+                      <span class="monitor-last-command" id="monitorLastCommand">—</span>
+                      <small class="text-secondary d-block" id="monitorLastMeta">Consultando estado del vehículo…</small>
+                    </div>
+                    <div class="col-12 col-md-7">
+                      <dl class="row g-2 small text-secondary mb-0 monitor-last-facts">
+                        <div class="col-6"><dt class="d-inline">Fecha:</dt> <dd class="d-inline font-monospace text-white" id="monitorLastFecha">—</dd></div>
+                        <div class="col-6"><dt class="d-inline">Hora:</dt> <dd class="d-inline font-monospace text-white" id="monitorLastHora">—</dd></div>
+                      </dl>
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              <div class="card bg-body-tertiary border-secondary-subtle shadow-sm monitor-catalog-card mb-0">
+                <div class="card-header py-2 d-flex justify-content-between align-items-center">
+                  <span class="fw-semibold text-white small"><i class="bi bi-cpu me-1" aria-hidden="true"></i>Catálogo de Comandos de la Unidad</span>
+                  <span class="badge text-bg-dark border border-secondary" id="monitorComandosCount">0 comandos</span>
+                </div>
+                <div class="card-body p-2">
+                  <div class="table-responsive monitor-table-responsive">
+                    <table class="table table-sm table-hover align-middle monitor-table" id="monitorComandosTable">
+                      <thead>
+                        <tr>
+                          <th scope="col" class="text-center" style="width: 12%;">CMD</th>
+                          <th scope="col">Nombre</th>
+                          <th scope="col">Descripción</th>
+                          <th scope="col" class="text-center">Estado</th>
+                        </tr>
+                      </thead>
+                      <tbody id="monitorComandosBody"></tbody>
+                    </table>
+                  </div>
+                  <div class="monitor-empty-state text-center py-3" id="monitorComandosEmpty">
+                    <span class="small text-secondary monitor-empty-text">Consultando catálogo…</span>
+                  </div>
+                </div>
+              </div>
             </div>
-            <div class="telemetry-box">
-              <span class="telemetry-label">Comando inferido</span>
-              <span class="telemetry-value small" id="sensorsCandidateText">12 · Detener</span>
-            </div>
-            <div class="telemetry-box">
-              <span class="telemetry-label">Inclinación Δβ / Δγ</span>
-              <span class="telemetry-value small" id="sensorsTiltText">0° / 0°</span>
-            </div>
-            <div class="telemetry-box">
-              <span class="telemetry-label">Giro Δα / Az mundo</span>
-              <span class="telemetry-value small" id="sensorsYawText">0° / 0.0 m/s²</span>
+
+            <div class="monitor-col-right">
+              <div class="card bg-body-tertiary border-secondary-subtle shadow-sm monitor-history-card mb-0">
+                <div class="card-header py-2 d-flex justify-content-between align-items-center">
+                  <span class="fw-semibold text-white small"><i class="bi bi-list-check me-1" aria-hidden="true"></i>Historial de Movimientos (Máx. 10)</span>
+                  <span class="badge text-bg-dark border border-secondary" id="monitorHistorialCount">0 movimientos</span>
+                </div>
+                <div class="card-body p-2">
+                  <div class="table-responsive monitor-table-responsive">
+                    <table class="table table-sm table-hover align-middle monitor-table" id="monitorHistorialTable">
+                      <thead>
+                        <tr>
+                          <th scope="col" class="text-center" style="width: 12%;">#</th>
+                          <th scope="col">Movimiento</th>
+                          <th scope="col" class="text-center">Fecha</th>
+                          <th scope="col" class="text-center">Hora</th>
+                        </tr>
+                      </thead>
+                      <tbody id="monitorHistorialBody"></tbody>
+                    </table>
+                  </div>
+                  <div class="monitor-empty-state text-center py-3" id="monitorHistorialEmpty">
+                    <span class="small text-secondary monitor-empty-text">Consultando historial…</span>
+                  </div>
+                </div>
+              </div>
             </div>
           </div>
+        </div>
+      </section>
 
-          <div class="border border-secondary-subtle rounded p-2 bg-black bg-opacity-25">
-            <div class="small fw-semibold text-info mb-1">Simulador de sensores (escritorio / prueba)</div>
-            <div class="joint-slider-row mb-1">
-              <label for="simBeta">Inclinación β (1/2)</label>
-              <input type="range" id="simBeta" min="-45" max="45" value="0" step="1" class="form-range" />
-              <output id="simBetaVal">0°</output>
+      <!-- VISTA DE ADMINISTRACIÓN 4.3 (Sidebar lateral agrupado en escritorio) -->
+      <section id="adminView" class="admin-view" aria-label="Panel de administración" hidden>
+        <div class="admin-shell">
+          <aside class="admin-sidebar" aria-label="Navegación administrativa">
+            <div class="admin-sidebar-unit">
+              <label for="adminVehiculoSelect" class="admin-nav-group-label mb-1 d-block">Unidad activa</label>
+              <select id="adminVehiculoSelect" class="form-select form-select-sm admin-select"></select>
             </div>
-            <div class="joint-slider-row mb-1">
-              <label for="simGamma">Lateral γ (7/8)</label>
-              <input type="range" id="simGamma" min="-45" max="45" value="0" step="1" class="form-range" />
-              <output id="simGammaVal">0°</output>
+
+            <div class="nav nav-tabs admin-tabs" role="tablist">
+              <span class="admin-nav-group-label">General</span>
+              <button class="nav-link active" id="adminTabDashboard" data-bs-toggle="tab" data-bs-target="#adminPaneDashboard" type="button" role="tab">
+                <i class="bi bi-graph-up" aria-hidden="true"></i><span>Dashboard</span>
+              </button>
+              <button class="nav-link" id="adminTabAuditoria" data-bs-toggle="tab" data-bs-target="#adminPaneAuditoria" type="button" role="tab">
+                <i class="bi bi-shield-check" aria-hidden="true"></i><span>Auditoría</span>
+              </button>
+
+              <span class="admin-nav-group-label">Flota y Clientes</span>
+              <button class="nav-link" id="adminTabVehiculos" data-bs-toggle="tab" data-bs-target="#adminPaneVehiculos" type="button" role="tab">
+                <i class="bi bi-truck" aria-hidden="true"></i><span>Unidades</span>
+              </button>
+              <button class="nav-link" id="adminTabModelos" data-bs-toggle="tab" data-bs-target="#adminPaneModelos" type="button" role="tab">
+                <i class="bi bi-boxes" aria-hidden="true"></i><span>Modelos</span>
+              </button>
+              <button class="nav-link" id="adminTabUsuarios" data-bs-toggle="tab" data-bs-target="#adminPaneUsuarios" type="button" role="tab">
+                <i class="bi bi-people" aria-hidden="true"></i><span>Clientes</span>
+              </button>
+
+              <span class="admin-nav-group-label">Configuración IoT</span>
+              <button class="nav-link" id="adminTabComandos" data-bs-toggle="tab" data-bs-target="#adminPaneComandos" type="button" role="tab">
+                <i class="bi bi-terminal" aria-hidden="true"></i><span>Comandos</span>
+              </button>
+              <button class="nav-link" id="adminTabDemos" data-bs-toggle="tab" data-bs-target="#adminPaneDemos" type="button" role="tab">
+                <i class="bi bi-play-circle" aria-hidden="true"></i><span>Demos</span>
+              </button>
+              <button class="nav-link" id="adminTabPasos" data-bs-toggle="tab" data-bs-target="#adminPanePasos" type="button" role="tab">
+                <i class="bi bi-list-ol" aria-hidden="true"></i><span>Pasos</span>
+              </button>
             </div>
-            <div class="joint-slider-row mb-2">
-              <label for="simAlpha">Giro α (3/4)</label>
-              <input type="range" id="simAlpha" min="-45" max="45" value="0" step="1" class="form-range" />
-              <output id="simAlphaVal">0°</output>
+          </aside>
+
+          <div class="admin-workspace">
+            <div class="tab-content admin-tab-content">
+
+            <!-- PESTAÑA 1: DASHBOARD -->
+            <div class="tab-pane fade show active p-2" id="adminPaneDashboard" role="tabpanel">
+              <div class="d-flex justify-content-between align-items-center mb-2">
+                <span class="small text-secondary">Métricas reales en vivo desde Amazon RDS</span>
+                <button type="button" class="btn btn-sm btn-outline-info" id="btnRefreshDashboard">
+                  <i class="bi bi-arrow-clockwise me-1" aria-hidden="true"></i>Actualizar
+                </button>
+              </div>
+              <div class="row g-2 mb-3">
+                <div class="col-6 col-md-4 col-lg-2">
+                  <div class="kpi-card p-2 rounded bg-dark border border-secondary-subtle">
+                    <span class="kpi-label">Modelos activos</span>
+                    <strong class="kpi-value text-info" id="kpiModelosActivos">0 / 0</strong>
+                  </div>
+                </div>
+                <div class="col-6 col-md-4 col-lg-2">
+                  <div class="kpi-card p-2 rounded bg-dark border border-secondary-subtle">
+                    <span class="kpi-label">Unidades total</span>
+                    <strong class="kpi-value text-white" id="kpiVehiculosTotal">0</strong>
+                    <small class="text-secondary d-block" style="font-size:0.7rem;">
+                      Disp: <span id="kpiVehDisponible">0</span> · Exh: <span id="kpiVehExhibicion">0</span> · Vend: <span id="kpiVehVendido">0</span> · Inact: <span id="kpiVehInactivo">0</span>
+                    </small>
+                  </div>
+                </div>
+                <div class="col-6 col-md-4 col-lg-2">
+                  <div class="kpi-card p-2 rounded bg-dark border border-secondary-subtle">
+                    <span class="kpi-label">Clientes activos</span>
+                    <strong class="kpi-value text-success" id="kpiClientesActivos">0</strong>
+                  </div>
+                </div>
+                <div class="col-6 col-md-4 col-lg-2">
+                  <div class="kpi-card p-2 rounded bg-dark border border-secondary-subtle">
+                    <span class="kpi-label">Sesiones invitado</span>
+                    <strong class="kpi-value text-primary" id="kpiSesionesInvitado">0</strong>
+                  </div>
+                </div>
+                <div class="col-6 col-md-4 col-lg-2">
+                  <div class="kpi-card p-2 rounded bg-dark border border-secondary-subtle">
+                    <span class="kpi-label">Soportes vigentes</span>
+                    <strong class="kpi-value text-warning" id="kpiSoportesActivos">0</strong>
+                  </div>
+                </div>
+                <div class="col-6 col-md-4 col-lg-2">
+                  <div class="kpi-card p-2 rounded bg-dark border border-secondary-subtle">
+                    <span class="kpi-label">ESP8266 en línea</span>
+                    <strong class="kpi-value text-info" id="kpiDispositivosOnline">0</strong>
+                  </div>
+                </div>
+              </div>
+
+              <div class="row g-2">
+                <div class="col-12 col-lg-6">
+                  <div class="card bg-dark border-secondary-subtle">
+                    <div class="card-header py-2 small fw-semibold text-white">Sesiones de Invitado Activas</div>
+                    <div class="card-body p-2">
+                      <div class="table-responsive monitor-table-responsive">
+                        <table class="table table-sm align-middle monitor-table mb-0">
+                          <thead><tr><th>Sesión</th><th>Unidad</th><th>Visitante</th><th class="text-center">Restante</th><th class="text-end">Acciones</th></tr></thead>
+                          <tbody id="dashSesionesBody"></tbody>
+                        </table>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+                <div class="col-12 col-lg-6">
+                  <div class="card bg-dark border-secondary-subtle">
+                    <div class="card-header py-2 small fw-semibold text-white">Autorizaciones de Soporte Vigentes</div>
+                    <div class="card-body p-2">
+                      <div class="table-responsive monitor-table-responsive">
+                        <table class="table table-sm align-middle monitor-table mb-0">
+                          <thead><tr><th>Unidad</th><th>Propietario</th><th>Motivo</th><th class="text-center">Expira</th></tr></thead>
+                          <tbody id="dashSoportesBody"></tbody>
+                        </table>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+                <div class="col-12">
+                  <div class="card bg-dark border-secondary-subtle">
+                    <div class="card-header py-2 small fw-semibold text-white">Últimos 10 Eventos de Auditoría</div>
+                    <div class="card-body p-2">
+                      <div class="table-responsive monitor-table-responsive">
+                        <table class="table table-sm align-middle monitor-table mb-0">
+                          <thead><tr><th>Fecha/Hora</th><th class="text-center">Rol</th><th>Acción</th><th>Recurso</th><th class="text-center">Resultado</th></tr></thead>
+                          <tbody id="dashAuditoriaBody"></tbody>
+                        </table>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              </div>
             </div>
-            <div class="d-flex gap-1 flex-wrap">
-              <button type="button" class="btn btn-xs btn-outline-info btn-sm" id="btnSimShakeUp">Sacudida ↑ (Alzar 5)</button>
-              <button type="button" class="btn btn-xs btn-outline-info btn-sm" id="btnSimShakeDown">Sacudida ↓ (Bajar 6)</button>
-              <button type="button" class="btn btn-xs btn-outline-secondary btn-sm" id="btnSimNeutral">Centrar</button>
+
+            <!-- PESTAÑA 2: MODELOS Y CAPACIDADES -->
+            <div class="tab-pane fade p-2" id="adminPaneModelos" role="tabpanel">
+              <div class="d-flex justify-content-between align-items-center mb-2">
+                <span class="small text-secondary">Catálogo comercial de modelos</span>
+                <button type="button" class="btn btn-sm btn-primary" data-accion="nuevo" data-tipo="modelo">
+                  <i class="bi bi-plus-lg me-1" aria-hidden="true"></i>Nuevo modelo
+                </button>
+              </div>
+              <div class="table-responsive monitor-table-responsive mb-3">
+                <table class="table table-sm table-hover align-middle monitor-table">
+                  <thead>
+                    <tr>
+                      <th class="text-center">ID</th>
+                      <th>Código</th>
+                      <th>Nombre Comercial</th>
+                      <th>Descripción</th>
+                      <th class="text-center">Estado</th>
+                      <th class="text-end">Acciones</th>
+                    </tr>
+                  </thead>
+                  <tbody id="adminModelosBody"></tbody>
+                </table>
+              </div>
+
+              <div class="card bg-dark border-secondary-subtle" id="adminCapacidadesCard">
+                <div class="card-header py-2 d-flex flex-wrap justify-content-between align-items-center gap-2">
+                  <div class="d-flex flex-wrap align-items-center gap-2 flex-grow-1 min-w-0">
+                    <span class="small fw-semibold text-white">Capacidades físicas del modelo:</span>
+                    <select id="adminModeloCapSelect" class="form-select form-select-sm admin-select"></select>
+                  </div>
+                  <button type="button" class="btn btn-sm btn-outline-primary" id="btnAdminNuevaCapacidad" data-accion="nuevo" data-tipo="capacidad" disabled>
+                    <i class="bi bi-plus-lg me-1" aria-hidden="true"></i>Nueva capacidad
+                  </button>
+                </div>
+                <div class="card-body p-2">
+                  <div class="table-responsive monitor-table-responsive">
+                    <table class="table table-sm table-hover align-middle monitor-table mb-0">
+                      <thead>
+                        <tr>
+                          <th class="text-center">Cód. Físico</th>
+                          <th>Nombre Base</th>
+                          <th class="text-center">Temporizado</th>
+                          <th class="text-center">Invitado Default</th>
+                          <th class="text-center">Estado</th>
+                          <th class="text-end">Acciones</th>
+                        </tr>
+                      </thead>
+                      <tbody id="adminCapacidadesBody"></tbody>
+                    </table>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <!-- PESTAÑA 3: UNIDADES FÍSICAS (VEHÍCULOS) -->
+            <div class="tab-pane fade p-2" id="adminPaneVehiculos" role="tabpanel">
+              <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
+                <div class="d-flex flex-wrap align-items-center gap-2">
+                  <label for="adminFiltroEstadoVehiculo" class="small text-secondary mb-0">Estado:</label>
+                  <select id="adminFiltroEstadoVehiculo" class="form-select form-select-sm admin-filter-select">
+                    <option value="">Todos</option>
+                    <option value="DISPONIBLE">DISPONIBLE</option>
+                    <option value="EXHIBICION">EXHIBICION</option>
+                    <option value="VENDIDO">VENDIDO</option>
+                    <option value="INACTIVO">INACTIVO</option>
+                  </select>
+                </div>
+                <button type="button" class="btn btn-sm btn-primary" data-accion="nuevo" data-tipo="vehiculo">
+                  <i class="bi bi-plus-lg me-1" aria-hidden="true"></i>Nueva unidad
+                </button>
+              </div>
+              <div class="table-responsive monitor-table-responsive">
+                <table class="table table-sm table-hover align-middle monitor-table">
+                  <thead>
+                    <tr>
+                      <th class="text-center">ID</th>
+                      <th>Nombre</th>
+                      <th>Modelo</th>
+                      <th>No. Serie</th>
+                      <th>Propietario</th>
+                      <th class="text-center">Comercial</th>
+                      <th class="text-center">Activo</th>
+                      <th class="text-end">Acciones</th>
+                    </tr>
+                  </thead>
+                  <tbody id="adminVehiculosBody"></tbody>
+                </table>
+              </div>
+            </div>
+
+            <!-- PESTAÑA 4: CLIENTES / USUARIOS -->
+            <div class="tab-pane fade p-2" id="adminPaneUsuarios" role="tabpanel">
+              <div class="d-flex justify-content-between align-items-center mb-2">
+                <span class="small text-secondary">Cuentas registradas (contraseñas protegidas con bcrypt)</span>
+                <button type="button" class="btn btn-sm btn-primary" data-accion="nuevo" data-tipo="usuario">
+                  <i class="bi bi-person-plus me-1" aria-hidden="true"></i>Nuevo usuario
+                </button>
+              </div>
+              <div class="table-responsive monitor-table-responsive">
+                <table class="table table-sm table-hover align-middle monitor-table">
+                  <thead>
+                    <tr>
+                      <th class="text-center">ID</th>
+                      <th>Nombre</th>
+                      <th>Correo</th>
+                      <th class="text-center">Rol</th>
+                      <th class="text-center">Estado</th>
+                      <th class="text-end">Acciones</th>
+                    </tr>
+                  </thead>
+                  <tbody id="adminUsuariosBody"></tbody>
+                </table>
+              </div>
+            </div>
+
+            <!-- PESTAÑA 5: COMANDOS V2 (BASE vs TEMPORIZADOS) -->
+            <div class="tab-pane fade p-2" id="adminPaneComandos" role="tabpanel">
+              <div class="d-flex justify-content-between align-items-center mb-2">
+                <span class="small text-secondary">Comandos de la unidad seleccionada (base continuos vs temporizados)</span>
+                <button type="button" class="btn btn-sm btn-primary" data-accion="nuevo" data-tipo="comando">
+                  <i class="bi bi-plus-lg me-1" aria-hidden="true"></i>Nuevo comando
+                </button>
+              </div>
+              <div class="table-responsive monitor-table-responsive">
+                <table class="table table-sm table-hover align-middle monitor-table">
+                  <thead>
+                    <tr>
+                      <th class="text-center">Cód. Lógico</th>
+                      <th class="text-center">Cód. Físico</th>
+                      <th>Nombre</th>
+                      <th class="text-center">Tipo / Duración</th>
+                      <th class="text-center">Invitado</th>
+                      <th class="text-center">Estado</th>
+                      <th class="text-end">Acciones</th>
+                    </tr>
+                  </thead>
+                  <tbody id="adminComandosBody"></tbody>
+                </table>
+              </div>
+            </div>
+
+            <!-- PESTAÑA 6: DEMOS DE FÁBRICA -->
+            <div class="tab-pane fade p-2" id="adminPaneDemos" role="tabpanel">
+              <div class="d-flex justify-content-between align-items-center mb-2">
+                <span class="small text-secondary">Demos de fábrica de la unidad (las demos PRIVADA son de solo lectura)</span>
+                <button type="button" class="btn btn-sm btn-primary" data-accion="nuevo" data-tipo="demo">
+                  <i class="bi bi-plus-lg me-1" aria-hidden="true"></i>Nueva demo fábrica
+                </button>
+              </div>
+              <div class="table-responsive monitor-table-responsive">
+                <table class="table table-sm table-hover align-middle monitor-table">
+                  <thead>
+                    <tr>
+                      <th class="text-center">ID</th>
+                      <th>Nombre</th>
+                      <th class="text-center">Tipo</th>
+                      <th>Descripción</th>
+                      <th class="text-center">Estado</th>
+                      <th class="text-end">Acciones</th>
+                    </tr>
+                  </thead>
+                  <tbody id="adminDemosBody"></tbody>
+                </table>
+              </div>
+            </div>
+
+            <!-- PESTAÑA 7: PASOS DE DEMO -->
+            <div class="tab-pane fade p-2" id="adminPanePasos" role="tabpanel">
+              <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
+                <div class="d-flex flex-wrap align-items-center gap-2 flex-grow-1 min-w-0">
+                  <label for="adminDemoSelect" class="small text-secondary mb-0">Demo:</label>
+                  <select id="adminDemoSelect" class="form-select form-select-sm admin-select"></select>
+                </div>
+                <button type="button" class="btn btn-sm btn-primary" id="btnAdminNuevoPaso" data-accion="nuevo" data-tipo="paso" disabled>
+                  <i class="bi bi-plus-lg me-1" aria-hidden="true"></i>Agregar paso
+                </button>
+              </div>
+              <div class="table-responsive monitor-table-responsive">
+                <table class="table table-sm table-hover align-middle monitor-table">
+                  <thead>
+                    <tr>
+                      <th class="text-center">Orden</th>
+                      <th>Comando</th>
+                      <th class="text-center">Duración</th>
+                      <th class="text-center">Pausa</th>
+                      <th class="text-end">Acciones</th>
+                    </tr>
+                  </thead>
+                  <tbody id="adminPasosBody"></tbody>
+                </table>
+              </div>
+            </div>
+
+            <!-- PESTAÑA 8: BITÁCORA DE AUDITORÍA -->
+            <div class="tab-pane fade p-2" id="adminPaneAuditoria" role="tabpanel">
+              <form id="formFiltrosAuditoria" class="row g-2 align-items-end mb-3">
+                <div class="col-6 col-md-2">
+                  <label for="audFechaDesde" class="form-label small text-secondary mb-1">Desde</label>
+                  <input type="date" id="audFechaDesde" class="form-control form-control-sm" />
+                </div>
+                <div class="col-6 col-md-2">
+                  <label for="audFechaHasta" class="form-label small text-secondary mb-1">Hasta</label>
+                  <input type="date" id="audFechaHasta" class="form-control form-control-sm" />
+                </div>
+                <div class="col-6 col-md-2">
+                  <label for="audRol" class="form-label small text-secondary mb-1">Rol</label>
+                  <select id="audRol" class="form-select form-select-sm">
+                    <option value="">Todos</option>
+                    <option value="ADMIN">ADMIN</option>
+                    <option value="USUARIO">USUARIO</option>
+                    <option value="INVITADO">INVITADO</option>
+                    <option value="SISTEMA">SISTEMA</option>
+                  </select>
+                </div>
+                <div class="col-6 col-md-2">
+                  <label for="audResultado" class="form-label small text-secondary mb-1">Resultado</label>
+                  <select id="audResultado" class="form-select form-select-sm">
+                    <option value="">Todos</option>
+                    <option value="EXITO">EXITO</option>
+                    <option value="DENEGADO">DENEGADO</option>
+                    <option value="ERROR">ERROR</option>
+                  </select>
+                </div>
+                <div class="col-6 col-md-2">
+                  <label for="audAccion" class="form-label small text-secondary mb-1">Acción</label>
+                  <input type="text" id="audAccion" class="form-control form-control-sm" placeholder="LOGIN, CREAR..." />
+                </div>
+                <div class="col-6 col-md-2">
+                  <label for="audRecurso" class="form-label small text-secondary mb-1">Recurso</label>
+                  <select id="audRecurso" class="form-select form-select-sm">
+                    <option value="">Todos</option>
+                    <option value="AUTH">AUTH</option>
+                    <option value="VEHICULO">VEHICULO</option>
+                    <option value="MODELO">MODELO</option>
+                    <option value="COMANDO">COMANDO</option>
+                    <option value="DEMO">DEMO</option>
+                    <option value="USUARIO">USUARIO</option>
+                    <option value="SESION_INVITADO">SESION_INVITADO</option>
+                    <option value="AUTORIZACION_SOPORTE">AUTORIZACION_SOPORTE</option>
+                    <option value="RBAC">RBAC</option>
+                  </select>
+                </div>
+                <div class="col-12 col-md-2 d-flex gap-1">
+                  <button type="submit" class="btn btn-sm btn-info flex-fill">Filtrar</button>
+                  <button type="button" id="btnAudLimpiar" class="btn btn-sm btn-outline-secondary">Limpiar</button>
+                </div>
+              </form>
+
+              <div class="table-responsive monitor-table-responsive">
+                <table class="table table-sm table-hover align-middle monitor-table">
+                  <thead>
+                    <tr>
+                      <th>Fecha/Hora</th>
+                      <th>Actor</th>
+                      <th class="text-center">Rol</th>
+                      <th>Acción</th>
+                      <th>Recurso</th>
+                      <th class="text-center">Resultado</th>
+                      <th>Detalle</th>
+                    </tr>
+                  </thead>
+                  <tbody id="adminAuditoriaBody"></tbody>
+                </table>
+              </div>
+
+              <div class="d-flex justify-content-between align-items-center mt-2">
+                <small class="text-secondary" id="audPaginacionInfo">0 eventos</small>
+                <div class="btn-group btn-group-sm">
+                  <button type="button" class="btn btn-outline-secondary" id="btnAudPrev" disabled>Anterior</button>
+                  <button type="button" class="btn btn-outline-secondary" id="btnAudNext" disabled>Siguiente</button>
+                </div>
+              </div>
+            </div>
+
             </div>
           </div>
-        </section>
-
-        <!-- Modalidad 4: Voz IA (5.3) -->
-        <section class="modality-pane" id="pane-voice" aria-label="Modalidad Voz IA con confirmación obligatoria">
-          <div class="d-flex justify-content-between align-items-center gap-2 flex-wrap">
-            <div class="d-flex gap-1">
-              <button type="button" class="btn btn-sm btn-info fw-semibold" id="btnVoiceRecord">🎤 Grabar voz (máx. 8 s)</button>
-              <button type="button" class="btn btn-sm btn-outline-danger d-none" id="btnVoiceStopRecord">Detener y enviar</button>
-            </div>
-            <select class="form-select form-select-sm form-select-dark w-auto" id="voiceProvider" aria-label="Proveedor IA">
-              <option value="groq">Groq</option>
-              <option value="gemini">Gemini</option>
-            </select>
-          </div>
-
-          <canvas id="voiceWaveCanvas" class="voice-wave-canvas" width="360" height="58"></canvas>
-          <div class="small text-secondary" id="voiceStatusText">Listo. La IA propone el comando y exige tu confirmación explícita antes de ejecutar.</div>
-
-          <form id="voiceFallbackForm" class="d-flex gap-1">
-            <input
-              type="text"
-              class="form-control form-control-sm form-control-dark"
-              id="voiceFallbackInput"
-              placeholder="Ej: avanza hacia adelante o alza la pala"
-              maxlength="120"
-              aria-label="Frase de comando por voz o texto"
-            />
-            <button type="submit" class="btn btn-sm btn-outline-info text-nowrap" id="btnVoiceTextSend">Interpretar</button>
-          </form>
-
-          <!-- Tarjeta de confirmación explícita obligatoria -->
-          <div class="voice-proposal-card d-none" id="voiceProposalCard" role="region" aria-label="Confirmación obligatoria de comando de voz">
-            <div class="small fw-bold text-warning mb-1">Confirmación explícita obligatoria</div>
-            <div class="small mb-1"><strong>Transcripción:</strong> <span id="voicePropTranscript">—</span></div>
-            <div class="small mb-1"><strong>Comando propuesto:</strong> <span id="voicePropCommand">—</span></div>
-            <div class="small text-secondary mb-2" id="voicePropMeta">Proveedor: — · Latencia: — ms</div>
-            <div class="d-flex gap-2">
-              <button type="button" class="btn btn-sm btn-success fw-bold flex-fill" id="btnVoiceConfirm">Confirmar y ejecutar</button>
-              <button type="button" class="btn btn-sm btn-outline-light" id="btnVoiceCancel">Cancelar</button>
-            </div>
-          </div>
-        </section>
-      </aside>
+        </div>
+      </section>
     </main>
 
-    <!-- Panel técnico / Offcanvas -->
-    <div
-      class="offcanvas offcanvas-end offcanvas-dark"
-      tabindex="-1"
-      id="techPanelOffcanvas"
-      aria-labelledby="techPanelLabel"
-    >
-      <div class="offcanvas-header border-bottom border-secondary-subtle">
-        <h2 class="offcanvas-title fs-6 fw-bold" id="techPanelLabel">Panel Técnico · Conexión, Calibración y Consola</h2>
-        <button type="button" class="btn-close btn-close-white" data-bs-dismiss="offcanvas" aria-label="Cerrar"></button>
-      </div>
-      <div class="offcanvas-body d-flex flex-column gap-3">
-        <!-- Aviso de seguridad física -->
-        <div class="safety-banner">
-          <strong>Seguridad para modo REAL:</strong> Antes de armar sobre hardware físico verifica el watchdog de seguridad del ESP8266 (<code>MAX_DURACION_SEGURA_MS = 10 s</code>), área libre de obstáculos y parada física local accesible.
-        </div>
+    <!-- MODALES DE ADMINISTRACIÓN -->
 
-        <!-- Sesión JWT AWS -->
-        <section class="border border-secondary-subtle rounded p-2">
-          <div class="d-flex justify-content-between align-items-center mb-2">
-            <h3 class="fs-6 fw-bold mb-0">Sesión JWT (API AWS)</h3>
-            <span class="badge text-bg-secondary" id="authUserBadge">Sin sesión</span>
+    <!-- Modelo -->
+    <div class="modal fade" id="modalModelo" tabindex="-1" aria-hidden="true">
+      <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable modal-fullscreen-sm-down">
+        <form class="modal-content" id="formModelo" novalidate>
+          <div class="modal-header">
+            <h2 class="modal-title h6" id="modalModeloTitulo">Nuevo modelo</h2>
+            <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Cerrar"></button>
           </div>
-          <form id="loginForm" class="d-flex flex-column gap-2">
-            <input type="email" class="form-control form-control-sm form-control-dark" id="loginEmail" placeholder="Correo electrónico" autocomplete="username" required />
-            <input type="password" class="form-control form-control-sm form-control-dark" id="loginPassword" placeholder="Contraseña" autocomplete="current-password" required />
-            <div class="d-flex gap-2">
-              <button type="submit" class="btn btn-sm btn-info fw-semibold flex-fill" id="btnLoginSubmit">Iniciar sesión</button>
-              <button type="button" class="btn btn-sm btn-outline-danger d-none" id="btnLogout">Salir</button>
+          <div class="modal-body">
+            <input type="hidden" name="id" />
+            <div class="mb-2">
+              <label for="modeloCodigo" class="form-label small">Código de modelo <span class="text-danger">*</span></label>
+              <input type="text" class="form-control form-control-sm" id="modeloCodigo" name="codigo_modelo" maxlength="40" required />
             </div>
-          </form>
-          <div class="small text-secondary mt-1" id="loginFeedback">Necesaria para modo REAL, WSS autenticado y Voz IA.</div>
-        </section>
-
-        <!-- Selector de vehículo -->
-        <section class="border border-secondary-subtle rounded p-2">
-          <h3 class="fs-6 fw-bold mb-2">Vehículo y canal WSS</h3>
-          <div class="d-flex gap-2 align-items-center mb-2">
-            <select class="form-select form-select-sm form-select-dark" id="vehicleSelect" aria-label="Vehículo activo">
-              <option value="1">ID #1 · Grúa RC IoT (MOD-GRUA-12F)</option>
-            </select>
-            <button type="button" class="btn btn-sm btn-outline-info text-nowrap" id="btnReconnectWss">Reconectar WSS</button>
-          </div>
-          <div class="small text-secondary" id="wssUrlDisplay">WSS: wss://grua-abraham.duckdns.org/ws/vehiculo/1</div>
-        </section>
-
-        <!-- Probador manual de articulaciones (Solo DEMO) -->
-        <section class="border border-secondary-subtle rounded p-2" id="manualJointsSection">
-          <div class="d-flex justify-content-between align-items-center mb-2">
-            <h3 class="fs-6 fw-bold mb-0">Probador de articulaciones</h3>
-            <span class="badge text-bg-info" id="manualJointsBadge">Solo DEMO</span>
-          </div>
-          <div class="d-flex flex-column gap-1">
-            <div class="joint-slider-row">
-              <label for="jointTurret">turret_pivot</label>
-              <input type="range" id="jointTurret" min="-180" max="180" value="0" step="1" class="form-range" />
-              <output id="jointTurretVal">0°</output>
+            <div class="mb-2">
+              <label for="modeloNombre" class="form-label small">Nombre comercial <span class="text-danger">*</span></label>
+              <input type="text" class="form-control form-control-sm" id="modeloNombre" name="nombre_comercial" maxlength="100" required />
             </div>
-            <div class="joint-slider-row">
-              <label for="jointBoom">boom_pivot</label>
-              <input type="range" id="jointBoom" min="18" max="68" value="42" step="1" class="form-range" />
-              <output id="jointBoomVal">42°</output>
+            <div class="mb-2">
+              <label for="modeloDescripcion" class="form-label small">Descripción</label>
+              <textarea class="form-control form-control-sm" id="modeloDescripcion" name="descripcion" rows="2" maxlength="255"></textarea>
             </div>
-            <div class="joint-slider-row">
-              <label for="jointStick">stick_pivot</label>
-              <input type="range" id="jointStick" min="-118" max="-52" value="-86" step="1" class="form-range" />
-              <output id="jointStickVal">-86°</output>
+            <div class="mb-2">
+              <label for="modeloUrlImagen" class="form-label small">URL de imagen (opcional)</label>
+              <input type="url" class="form-control form-control-sm" id="modeloUrlImagen" name="url_imagen" maxlength="512" />
             </div>
-            <div class="joint-slider-row">
-              <label for="jointBucket">bucket_pivot</label>
-              <input type="range" id="jointBucket" min="-75" max="15" value="-32" step="1" class="form-range" />
-              <output id="jointBucketVal">-32°</output>
-            </div>
-            <div class="joint-slider-row">
-              <label for="jointTrackL">track_left (m)</label>
-              <input type="range" id="jointTrackL" min="-0.20" max="0.20" value="0" step="0.005" class="form-range" />
-              <output id="jointTrackLVal">0.00</output>
-            </div>
-            <div class="joint-slider-row">
-              <label for="jointTrackR">track_right (m)</label>
-              <input type="range" id="jointTrackR" min="-0.20" max="0.20" value="0" step="0.005" class="form-range" />
-              <output id="jointTrackRVal">0.00</output>
+            <div class="form-check form-switch">
+              <input class="form-check-input" type="checkbox" id="modeloActivo" name="activo" checked />
+              <label class="form-check-label small" for="modeloActivo">Activo</label>
             </div>
           </div>
-          <button type="button" class="btn btn-sm btn-outline-secondary w-100 mt-2" id="btnResetPosePanel">Restablecer pose visual (solo simulador)</button>
-        </section>
-
-        <!-- Calibración cinemática -->
-        <section class="border border-secondary-subtle rounded p-2">
-          <h3 class="fs-6 fw-bold mb-2">Calibración del Gemelo 3D</h3>
-          <div class="d-flex flex-column gap-1">
-            <div class="joint-slider-row">
-              <label for="calLinear">Vel. lineal (m/s)</label>
-              <input type="range" id="calLinear" min="0.02" max="0.16" value="0.065" step="0.005" class="form-range" />
-              <output id="calLinearVal">0.065</output>
-            </div>
-            <div class="joint-slider-row">
-              <label for="calTurn">Vel. giro (m/s)</label>
-              <input type="range" id="calTurn" min="0.01" max="0.08" value="0.024" step="0.002" class="form-range" />
-              <output id="calTurnVal">0.024</output>
-            </div>
-            <div class="joint-slider-row">
-              <label for="calArm">Vel. brazo (°/s)</label>
-              <input type="range" id="calArm" min="15" max="75" value="38" step="1" class="form-range" />
-              <output id="calArmVal">38°</output>
-            </div>
-            <div class="joint-slider-row">
-              <label for="calPulse">Pulso máx. (ms)</label>
-              <input type="range" id="calPulse" min="500" max="1200" value="850" step="50" class="form-range" />
-              <output id="calPulseVal">850</output>
-            </div>
+          <div class="modal-footer">
+            <button type="button" class="btn btn-outline-secondary btn-sm" data-bs-dismiss="modal">Cancelar</button>
+            <button type="submit" class="btn btn-primary btn-sm">Guardar</button>
           </div>
-        </section>
-
-        <!-- Consola con marca de hora -->
-        <section class="border border-secondary-subtle rounded p-2">
-          <div class="d-flex justify-content-between align-items-center mb-1">
-            <h3 class="fs-6 fw-bold mb-0">Consola de eventos</h3>
-            <button type="button" class="btn btn-sm btn-outline-secondary py-0 px-2" id="btnClearConsole">Limpiar</button>
-          </div>
-          <div class="console-box" id="eventConsole" role="log" aria-live="polite"></div>
-        </section>
+        </form>
       </div>
     </div>
 
-    <footer class="twin-footer">
-      Desarrollado por Abraham Falcon Recinas · CONTROL + Gemelo Digital IoT (5.4) · 2026
+    <!-- Capacidad física de modelo -->
+    <div class="modal fade" id="modalCapacidad" tabindex="-1" aria-hidden="true">
+      <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable modal-fullscreen-sm-down">
+        <form class="modal-content" id="formCapacidad" novalidate>
+          <div class="modal-header">
+            <h2 class="modal-title h6" id="modalCapacidadTitulo">Nueva capacidad</h2>
+            <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Cerrar"></button>
+          </div>
+          <div class="modal-body">
+            <input type="hidden" name="id" />
+            <div class="row g-2 mb-2">
+              <div class="col-5">
+                <label for="capCodigoFisico" class="form-label small">Cód. físico <span class="text-danger">*</span></label>
+                <input type="number" class="form-control form-control-sm" id="capCodigoFisico" name="codigo_fisico" min="1" required />
+              </div>
+              <div class="col-7">
+                <label for="capNombreBase" class="form-label small">Nombre base <span class="text-danger">*</span></label>
+                <input type="text" class="form-control form-control-sm" id="capNombreBase" name="nombre_base" maxlength="60" required />
+              </div>
+            </div>
+            <div class="mb-2">
+              <label for="capDescripcion" class="form-label small">Descripción</label>
+              <textarea class="form-control form-control-sm" id="capDescripcion" name="descripcion" rows="2" maxlength="255"></textarea>
+            </div>
+            <div class="form-check form-switch mb-1">
+              <input class="form-check-input" type="checkbox" id="capPermiteTemp" name="permite_temporizado" checked />
+              <label class="form-check-label small" for="capPermiteTemp">Admite movimientos temporizados</label>
+            </div>
+            <div class="form-check form-switch mb-1">
+              <input class="form-check-input" type="checkbox" id="capPermiteInv" name="permitido_invitado_default" />
+              <label class="form-check-label small" for="capPermiteInv">Permitido a invitados por defecto</label>
+            </div>
+            <div class="form-check form-switch">
+              <input class="form-check-input" type="checkbox" id="capActivo" name="activo" checked />
+              <label class="form-check-label small" for="capActivo">Activo</label>
+            </div>
+          </div>
+          <div class="modal-footer">
+            <button type="button" class="btn btn-outline-secondary btn-sm" data-bs-dismiss="modal">Cancelar</button>
+            <button type="submit" class="btn btn-primary btn-sm">Guardar</button>
+          </div>
+        </form>
+      </div>
+    </div>
+
+    <!-- Vehículo / Unidad física -->
+    <div class="modal fade" id="modalVehiculo" tabindex="-1" aria-hidden="true">
+      <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable modal-fullscreen-sm-down">
+        <form class="modal-content" id="formVehiculo" novalidate>
+          <div class="modal-header">
+            <h2 class="modal-title h6" id="modalVehiculoTitulo">Nueva unidad física</h2>
+            <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Cerrar"></button>
+          </div>
+          <div class="modal-body">
+            <input type="hidden" name="id" />
+            <div class="mb-2">
+              <label for="vehiculoNombre" class="form-label small">Nombre <span class="text-danger">*</span></label>
+              <input type="text" class="form-control form-control-sm" id="vehiculoNombre" name="nombre" maxlength="80" required />
+            </div>
+            <div class="row g-2 mb-2">
+              <div class="col-6">
+                <label for="vehiculoIdModelo" class="form-label small">Modelo (catálogo)</label>
+                <select class="form-select form-select-sm" id="vehiculoIdModelo" name="id_modelo"></select>
+              </div>
+              <div class="col-6">
+                <label for="vehiculoModelo" class="form-label small">Etiqueta modelo</label>
+                <input type="text" class="form-control form-control-sm" id="vehiculoModelo" name="modelo" maxlength="80" />
+              </div>
+            </div>
+            <div class="row g-2 mb-2">
+              <div class="col-6">
+                <label for="vehiculoSerie" class="form-label small">Número de serie</label>
+                <input type="text" class="form-control form-control-sm font-monospace" id="vehiculoSerie" name="numero_serie" maxlength="64" />
+              </div>
+              <div class="col-6">
+                <label for="vehiculoEstadoComercial" class="form-label small">Estado comercial</label>
+                <select class="form-select form-select-sm" id="vehiculoEstadoComercial" name="estado_comercial">
+                  <option value="DISPONIBLE">DISPONIBLE</option>
+                  <option value="EXHIBICION">EXHIBICION</option>
+                  <option value="VENDIDO">VENDIDO</option>
+                  <option value="INACTIVO">INACTIVO</option>
+                </select>
+              </div>
+            </div>
+            <div class="mb-2">
+              <label for="vehiculoMicro" class="form-label small">Microcontrolador</label>
+              <input type="text" class="form-control form-control-sm" id="vehiculoMicro" name="microcontrolador" maxlength="50" />
+            </div>
+            <div class="mb-2">
+              <label for="vehiculoDescripcion" class="form-label small">Descripción</label>
+              <textarea class="form-control form-control-sm" id="vehiculoDescripcion" name="descripcion" rows="2" maxlength="255"></textarea>
+            </div>
+            <div class="form-check form-switch" id="wrapActivoVehiculo">
+              <input class="form-check-input" type="checkbox" id="vehiculoActivo" name="activo" />
+              <label class="form-check-label small" for="vehiculoActivo">Activo</label>
+            </div>
+          </div>
+          <div class="modal-footer">
+            <button type="button" class="btn btn-outline-secondary btn-sm" data-bs-dismiss="modal">Cancelar</button>
+            <button type="submit" class="btn btn-primary btn-sm">Guardar</button>
+          </div>
+        </form>
+      </div>
+    </div>
+
+    <!-- Asignar / Reasignar propietario -->
+    <div class="modal fade" id="modalAsignarPropietario" tabindex="-1" aria-hidden="true">
+      <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable modal-fullscreen-sm-down">
+        <form class="modal-content" id="formAsignarPropietario" novalidate>
+          <div class="modal-header">
+            <h2 class="modal-title h6">Asignar / Reasignar Propietario</h2>
+            <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Cerrar"></button>
+          </div>
+          <div class="modal-body">
+            <input type="hidden" name="id_vehiculo" />
+            <p class="small text-info mb-2" id="asignarVehiculoNombre"></p>
+            <div class="mb-2">
+              <label for="asignarPropietarioSelect" class="form-label small">Cliente propietario</label>
+              <select class="form-select form-select-sm" id="asignarPropietarioSelect" name="id_nuevo_propietario"></select>
+            </div>
+            <div class="mb-2">
+              <label for="asignarEstadoComercial" class="form-label small">Nuevo estado comercial</label>
+              <select class="form-select form-select-sm" id="asignarEstadoComercial" name="nuevo_estado_comercial">
+                <option value="VENDIDO">VENDIDO</option>
+                <option value="DISPONIBLE">DISPONIBLE</option>
+                <option value="EXHIBICION">EXHIBICION</option>
+                <option value="INACTIVO">INACTIVO</option>
+              </select>
+            </div>
+            <div class="mb-2">
+              <label for="asignarMotivo" class="form-label small">Motivo</label>
+              <input type="text" class="form-control form-control-sm" id="asignarMotivo" name="motivo" maxlength="255" placeholder="Venta directa / Reasignación / Devolución" />
+            </div>
+            <div class="form-text small">Al reasignar, las autorizaciones de soporte previas se revocan automáticamente y queda trazado en auditoría.</div>
+          </div>
+          <div class="modal-footer">
+            <button type="button" class="btn btn-outline-secondary btn-sm" data-bs-dismiss="modal">Cancelar</button>
+            <button type="submit" class="btn btn-warning btn-sm text-dark fw-semibold">Confirmar asignación</button>
+          </div>
+        </form>
+      </div>
+    </div>
+
+    <!-- Historial de propietarios -->
+    <div class="modal fade" id="modalPropHistorial" tabindex="-1" aria-hidden="true">
+      <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable modal-lg modal-fullscreen-sm-down">
+        <div class="modal-content">
+          <div class="modal-header">
+            <h2 class="modal-title h6" id="modalPropHistorialTitulo">Historial de propietarios</h2>
+            <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Cerrar"></button>
+          </div>
+          <div class="modal-body p-2">
+            <div class="table-responsive monitor-table-responsive">
+              <table class="table table-sm align-middle monitor-table mb-0">
+                <thead>
+                  <tr><th>Fecha</th><th>Anterior</th><th>Nuevo</th><th>Asignado por</th><th>Motivo</th></tr>
+                </thead>
+                <tbody id="adminPropHistorialBody"></tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Usuario / Cliente -->
+    <div class="modal fade" id="modalUsuario" tabindex="-1" aria-hidden="true">
+      <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable modal-fullscreen-sm-down">
+        <form class="modal-content" id="formUsuario" novalidate>
+          <div class="modal-header">
+            <h2 class="modal-title h6" id="modalUsuarioTitulo">Nuevo usuario</h2>
+            <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Cerrar"></button>
+          </div>
+          <div class="modal-body">
+            <input type="hidden" name="id" />
+            <div class="mb-2">
+              <label for="usuarioNombre" class="form-label small">Nombre <span class="text-danger">*</span></label>
+              <input type="text" class="form-control form-control-sm" id="usuarioNombre" name="nombre" maxlength="100" required />
+            </div>
+            <div class="mb-2">
+              <label for="usuarioCorreo" class="form-label small">Correo electrónico <span class="text-danger">*</span></label>
+              <input type="email" class="form-control form-control-sm" id="usuarioCorreo" name="correo" maxlength="150" required />
+            </div>
+            <div class="mb-2">
+              <label for="usuarioRol" class="form-label small">Rol <span class="text-danger">*</span></label>
+              <select class="form-select form-select-sm" id="usuarioRol" name="rol">
+                <option value="USUARIO">USUARIO (Comprador)</option>
+                <option value="ADMIN">ADMIN (Empresa)</option>
+              </select>
+            </div>
+            <div class="mb-2">
+              <label for="usuarioPassword" class="form-label small">Contraseña</label>
+              <input type="password" class="form-control form-control-sm" id="usuarioPassword" name="password" autocomplete="new-password" />
+              <div class="form-text small" id="usuarioPasswordHint"></div>
+            </div>
+            <div class="form-check form-switch">
+              <input class="form-check-input" type="checkbox" id="usuarioActivo" name="activo" checked />
+              <label class="form-check-label small" for="usuarioActivo">Activo</label>
+            </div>
+          </div>
+          <div class="modal-footer">
+            <button type="button" class="btn btn-outline-secondary btn-sm" data-bs-dismiss="modal">Cancelar</button>
+            <button type="submit" class="btn btn-primary btn-sm">Guardar</button>
+          </div>
+        </form>
+      </div>
+    </div>
+
+    <!-- Comando v2 (mismo diseño táctil que modalUserTimedCmd sin alterar Capacidades) -->
+    <div class="modal fade" id="modalComando" tabindex="-1" aria-hidden="true">
+      <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable modal-fullscreen-sm-down">
+        <form class="modal-content" id="formComando" novalidate>
+          <div class="modal-header">
+            <h2 class="modal-title h6" id="modalComandoTitulo">Nuevo movimiento temporizado</h2>
+            <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Cerrar"></button>
+          </div>
+          <div class="modal-body">
+            <input type="hidden" name="id" />
+            <input type="hidden" id="comandoCodigo" name="codigo" />
+            <div class="mb-2">
+              <label for="comandoNombre" class="form-label small">Nombre del movimiento <span class="text-danger">*</span></label>
+              <input type="text" class="form-control form-control-sm" id="comandoNombre" name="nombre" maxlength="60" placeholder="Ej. Avance corto 1.5s" required />
+            </div>
+            <div class="mb-2">
+              <label for="comandoCodigoFisico" class="form-label small">Acción física base <span class="text-danger">*</span></label>
+              <select class="form-select form-select-sm" id="comandoCodigoFisico" name="codigo_fisico" required></select>
+              <div class="form-text small" id="comandoCodigoFisicoHint">Solo capacidades con temporizado permitido en el modelo.</div>
+            </div>
+            <div class="form-check form-switch mb-2" id="wrapComandoEsTemporizado" hidden>
+              <input class="form-check-input" type="checkbox" id="comandoEsTemporizado" name="es_temporizado" checked />
+              <label class="form-check-label small" for="comandoEsTemporizado">Es movimiento temporizado (duracion_ms 1..10000)</label>
+            </div>
+            <div class="mb-2" id="wrapComandoDuracion">
+              <label for="comandoDuracionMs" class="form-label small">Duración (1..10000 ms) <span class="text-danger">*</span></label>
+              <input type="range" class="form-range" id="comandoDuracionRange" min="100" max="10000" step="100" value="1500" />
+              <input type="number" class="form-control form-control-sm font-monospace" id="comandoDuracionMs" name="duracion_ms" min="1" max="10000" value="1500" required />
+            </div>
+            <div class="mb-2">
+              <label for="comandoDescripcion" class="form-label small">Descripción</label>
+              <textarea class="form-control form-control-sm" id="comandoDescripcion" name="descripcion" rows="2" maxlength="255"></textarea>
+            </div>
+            <div class="form-check form-switch mb-1">
+              <input class="form-check-input" type="checkbox" id="comandoPermitidoInvitado" name="permitido_invitado" />
+              <label class="form-check-label small" for="comandoPermitidoInvitado">Permitido para invitados en modo exhibición</label>
+            </div>
+            <div class="form-check form-switch mt-1" id="wrapActivoComando" hidden>
+              <input class="form-check-input" type="checkbox" id="comandoActivo" name="activo" />
+              <label class="form-check-label small" for="comandoActivo">Activo</label>
+            </div>
+          </div>
+          <div class="modal-footer">
+            <button type="button" class="btn btn-outline-secondary btn-sm" data-bs-dismiss="modal">Cancelar</button>
+            <button type="submit" class="btn btn-primary btn-sm">Guardar</button>
+          </div>
+        </form>
+      </div>
+    </div>
+
+    <!-- Demo Fábrica -->
+    <div class="modal fade" id="modalDemo" tabindex="-1" aria-hidden="true">
+      <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable modal-fullscreen-sm-down">
+        <form class="modal-content" id="formDemo" novalidate>
+          <div class="modal-header">
+            <h2 class="modal-title h6" id="modalDemoTitulo">Nueva demo de fábrica</h2>
+            <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Cerrar"></button>
+          </div>
+          <div class="modal-body">
+            <input type="hidden" name="id" />
+            <div class="mb-2">
+              <label for="demoNombre" class="form-label small">Nombre <span class="text-danger">*</span></label>
+              <input type="text" class="form-control form-control-sm" id="demoNombre" name="nombre" maxlength="80" required />
+            </div>
+            <div class="mb-2">
+              <label for="demoDescripcion" class="form-label small">Descripción</label>
+              <textarea class="form-control form-control-sm" id="demoDescripcion" name="descripcion" rows="3" maxlength="255"></textarea>
+            </div>
+            <div class="form-check form-switch" id="wrapActivoDemo">
+              <input class="form-check-input" type="checkbox" id="demoActivo" name="activo" />
+              <label class="form-check-label small" for="demoActivo">Activo</label>
+            </div>
+          </div>
+          <div class="modal-footer">
+            <button type="button" class="btn btn-outline-secondary btn-sm" data-bs-dismiss="modal">Cancelar</button>
+            <button type="submit" class="btn btn-primary btn-sm">Guardar</button>
+          </div>
+        </form>
+      </div>
+    </div>
+
+    <!-- Paso de demo -->
+    <div class="modal fade" id="modalPaso" tabindex="-1" aria-hidden="true">
+      <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable modal-fullscreen-sm-down">
+        <form class="modal-content" id="formPaso" novalidate>
+          <div class="modal-header">
+            <h2 class="modal-title h6" id="modalPasoTitulo">Nuevo paso</h2>
+            <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Cerrar"></button>
+          </div>
+          <div class="modal-body">
+            <input type="hidden" name="id" />
+            <div class="mb-2">
+              <label for="pasoComando" class="form-label small">Comando <span class="text-danger">*</span></label>
+              <select class="form-select form-select-sm" id="pasoComando" name="id_comando" required></select>
+            </div>
+            <div class="row g-2">
+              <div class="col-12 col-sm-4">
+                <label for="pasoOrden" class="form-label small">Orden <span class="text-danger">*</span></label>
+                <input type="number" class="form-control form-control-sm" id="pasoOrden" name="orden" min="1" required />
+              </div>
+              <div class="col-6 col-sm-4">
+                <label for="pasoDuracion" class="form-label small">Duración (ms) <span class="text-danger">*</span></label>
+                <input type="number" class="form-control form-control-sm" id="pasoDuracion" name="duracion_ms" min="1" max="10000" required />
+              </div>
+              <div class="col-6 col-sm-4">
+                <label for="pasoPausa" class="form-label small">Pausa (ms) <span class="text-danger">*</span></label>
+                <input type="number" class="form-control form-control-sm" id="pasoPausa" name="pausa_ms" min="0" max="10000" required />
+              </div>
+            </div>
+            <div class="form-text small">Orden ≥ 1 · Duración 1..10000 ms · Pausa 0..10000 ms.</div>
+          </div>
+          <div class="modal-footer">
+            <button type="button" class="btn btn-outline-secondary btn-sm" data-bs-dismiss="modal">Cancelar</button>
+            <button type="submit" class="btn btn-primary btn-sm">Guardar</button>
+          </div>
+        </form>
+      </div>
+    </div>
+
+    <!-- MODALES TIENDA / USUARIO (Fase 4: Temporizados propios y Editor de Demos Privadas) -->
+    <div class="modal fade" id="modalUserTimedCmd" tabindex="-1" aria-hidden="true">
+      <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable modal-fullscreen-sm-down">
+        <form class="modal-content" id="formUserTimedCmd" novalidate>
+          <div class="modal-header">
+            <h2 class="modal-title h6" id="modalUserTimedCmdTitulo">Nuevo movimiento temporizado</h2>
+            <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Cerrar"></button>
+          </div>
+          <div class="modal-body">
+            <input type="hidden" name="id" />
+            <div class="mb-2">
+              <label for="userTimedNombre" class="form-label small">Nombre del movimiento <span class="text-danger">*</span></label>
+              <input type="text" class="form-control form-control-sm" id="userTimedNombre" name="nombre" maxlength="60" placeholder="Ej. Avance corto 1.5s" required />
+            </div>
+            <div class="mb-2">
+              <label for="userTimedCodigoFisico" class="form-label small">Acción física base <span class="text-danger">*</span></label>
+              <select class="form-select form-select-sm" id="userTimedCodigoFisico" name="codigo_fisico" required></select>
+              <div class="form-text small">Solo capacidades con temporizado permitido en el modelo.</div>
+            </div>
+            <div class="mb-2">
+              <label for="userTimedDurMs" class="form-label small">Duración (1..10000 ms) <span class="text-danger">*</span></label>
+              <input type="range" class="form-range" id="userTimedDurRange" min="100" max="10000" step="100" value="1500" />
+              <input type="number" class="form-control form-control-sm font-monospace" id="userTimedDurMs" name="duracion_ms" min="1" max="10000" value="1500" required />
+            </div>
+            <div class="mb-2">
+              <label for="userTimedDesc" class="form-label small">Descripción</label>
+              <textarea class="form-control form-control-sm" id="userTimedDesc" name="descripcion" rows="2" maxlength="255"></textarea>
+            </div>
+            <div class="form-check form-switch">
+              <input class="form-check-input" type="checkbox" id="userTimedInvitado" name="permitido_invitado" />
+              <label class="form-check-label small" for="userTimedInvitado">Permitido para invitados en modo exhibición</label>
+            </div>
+          </div>
+          <div class="modal-footer">
+            <button type="button" class="btn btn-outline-secondary btn-sm" data-bs-dismiss="modal">Cancelar</button>
+            <button type="submit" class="btn btn-primary btn-sm">Guardar</button>
+          </div>
+        </form>
+      </div>
+    </div>
+
+    <div class="modal fade" id="modalUserDemo" tabindex="-1" aria-hidden="true">
+      <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable modal-fullscreen-sm-down">
+        <form class="modal-content" id="formUserDemo" novalidate>
+          <div class="modal-header">
+            <h2 class="modal-title h6" id="modalUserDemoTitulo">Nueva demo privada</h2>
+            <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Cerrar"></button>
+          </div>
+          <div class="modal-body">
+            <input type="hidden" name="id" />
+            <div class="mb-2">
+              <label for="userDemoNombre" class="form-label small">Nombre <span class="text-danger">*</span></label>
+              <input type="text" class="form-control form-control-sm" id="userDemoNombre" name="nombre" maxlength="80" placeholder="Ej. Rutina mostrador apertura" required />
+            </div>
+            <div class="mb-2">
+              <label for="userDemoDesc" class="form-label small">Descripción</label>
+              <textarea class="form-control form-control-sm" id="userDemoDesc" name="descripcion" rows="3" maxlength="255"></textarea>
+            </div>
+          </div>
+          <div class="modal-footer">
+            <button type="button" class="btn btn-outline-secondary btn-sm" data-bs-dismiss="modal">Cancelar</button>
+            <button type="submit" class="btn btn-primary btn-sm">Guardar</button>
+          </div>
+        </form>
+      </div>
+    </div>
+
+    <div class="modal fade" id="modalUserDemoStep" tabindex="-1" aria-hidden="true">
+      <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable modal-fullscreen-sm-down">
+        <form class="modal-content" id="formUserDemoStep" novalidate>
+          <div class="modal-header">
+            <h2 class="modal-title h6" id="modalUserDemoStepTitulo">Agregar paso a demo</h2>
+            <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Cerrar"></button>
+          </div>
+          <div class="modal-body">
+            <input type="hidden" name="id" />
+            <div class="mb-2">
+              <label for="userStepComando" class="form-label small">Comando <span class="text-danger">*</span></label>
+              <select class="form-select form-select-sm" id="userStepComando" name="id_comando" required></select>
+            </div>
+            <div class="row g-2">
+              <div class="col-12 col-sm-4">
+                <label for="userStepOrden" class="form-label small">Orden <span class="text-danger">*</span></label>
+                <input type="number" class="form-control form-control-sm" id="userStepOrden" name="orden" min="1" required />
+              </div>
+              <div class="col-6 col-sm-4">
+                <label for="userStepDuracion" class="form-label small">Duración (ms) <span class="text-danger">*</span></label>
+                <input type="number" class="form-control form-control-sm" id="userStepDuracion" name="duracion_ms" min="1" max="10000" required />
+              </div>
+              <div class="col-6 col-sm-4">
+                <label for="userStepPausa" class="form-label small">Pausa (ms) <span class="text-danger">*</span></label>
+                <input type="number" class="form-control form-control-sm" id="userStepPausa" name="pausa_ms" min="0" max="10000" required />
+              </div>
+            </div>
+            <div class="form-text small">Orden ≥ 1 · Duración 1..10000 ms · Pausa 0..10000 ms.</div>
+          </div>
+          <div class="modal-footer">
+            <button type="button" class="btn btn-outline-secondary btn-sm" data-bs-dismiss="modal">Cancelar</button>
+            <button type="submit" class="btn btn-primary btn-sm">Guardar</button>
+          </div>
+        </form>
+      </div>
+    </div>
+
+    <!-- Confirmación genérica -->
+    <div class="modal fade" id="modalConfirmar" tabindex="-1" aria-hidden="true">
+      <div class="modal-dialog modal-dialog-centered modal-sm">
+        <div class="modal-content">
+          <div class="modal-header">
+            <h2 class="modal-title h6 text-danger" id="modalConfirmarTitulo">Confirmar acción</h2>
+            <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Cerrar"></button>
+          </div>
+          <div class="modal-body small" id="confirmarTexto"></div>
+          <div class="modal-footer">
+            <button type="button" class="btn btn-outline-secondary btn-sm" data-bs-dismiss="modal">Cancelar</button>
+            <button type="button" class="btn btn-danger btn-sm" id="btnConfirmarAccion">Confirmar</button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- FOOTER RESPONSIVO -->
+    <footer class="app-footer py-2 px-3 bg-black border-top border-secondary-subtle text-center text-secondary small">
+      <div class="container-fluid">
+        <span>Desarrollado por Abraham Falcon Recinas · <span id="currentYear">2026</span></span>
+      </div>
     </footer>
+
+    <!-- CONTENEDOR DE TOASTS -->
+    <div
+      class="toast-container position-fixed bottom-0 end-0 p-3"
+      id="toastContainer"
+      style="z-index: 1090; margin-bottom: 85px;"
+      aria-live="polite"
+      aria-atomic="true"
+    ></div>
+
   </div>
 
+  <!-- Bootstrap 5.3 Bundle JS con SRI -->
   <script
     src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"
     integrity="sha384-YvpcrYf0tY3lHB60NNkmXc5s9fDVZLESaAA55NDzOxhy9GkcIdslK1eN7N6jIeHz"
     crossorigin="anonymous"
   ></script>
-  <script type="module" src="./js/twin-app.js?v=5.4.0"></script>
+
+  <!-- JavaScript Modular Principal -->
+  <script type="module" src="./assets/js/app.js?v=5.4.0"></script>
 </body>
 </html>

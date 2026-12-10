@@ -1,0 +1,456 @@
+<!DOCTYPE html>
+<html lang="es" data-bs-theme="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta
+    http-equiv="Content-Security-Policy"
+    content="default-src 'self'; script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval' https://cdn.jsdelivr.net; style-src 'self' https://cdn.jsdelivr.net; font-src 'self' https://cdn.jsdelivr.net; img-src 'self' data: blob:; media-src 'self' blob:; worker-src 'self' blob:; connect-src 'self' https://grua-abraham.duckdns.org wss://grua-abraham.duckdns.org http://127.0.0.1:8000 ws://127.0.0.1:8000 http://127.0.0.1:8001 https://cdn.jsdelivr.net https://storage.googleapis.com data: blob:; object-src 'none'; base-uri 'self'; form-action 'self';"
+  />
+  <meta name="description" content="Gemelo Digital 3D articulado (Three.js PBR) y controlador unificado de 4 modalidades para Grúa RC IoT MOD-GRUA-12F." />
+  <meta name="theme-color" content="#070b14" />
+  <title>Gemelo Digital 3D · Grúa RC IoT (5.4)</title>
+  <link rel="icon" type="image/svg+xml" href="./assets/icons/favicon.svg" />
+  <link
+    href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css"
+    rel="stylesheet"
+    integrity="sha384-QWTKZyjpPEjISv5WaRU9OFeRpok6YctnYmDr5pNlyT2bRjXh0JMhjY6hW+ALEwIH"
+    crossorigin="anonymous"
+  />
+  <link rel="stylesheet" href="./css/twin.css?v=5.4.1" />
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
+        "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"
+      }
+    }
+  </script>
+</head>
+<body>
+  <div class="app-shell">
+    <!-- Cabecera compacta -->
+    <header class="twin-header">
+      <div class="header-grid">
+        <div class="brand-block">
+          <a href="./index.html" class="btn btn-sm btn-outline-light fw-semibold text-nowrap" id="btnBackPlatform" title="Volver a la plataforma principal">← Plataforma</a>
+          <img src="./assets/icons/favicon.svg" alt="" class="brand-icon" />
+          <div>
+            <h1 class="brand-title">Gemelo Digital 3D · Grúa RC IoT</h1>
+            <span class="brand-sub" id="headerVehicleLabel">Unidad #1 · MOD-GRUA-12F (1:64)</span>
+          </div>
+        </div>
+
+        <div class="mode-cluster" role="group" aria-label="Modo de operación y armado">
+          <div class="segmented-control" role="radiogroup" aria-label="Modo DEMO o REAL">
+            <button type="button" class="segmented-btn active" id="btnModeDemo" data-mode="DEMO" aria-pressed="true">DEMO</button>
+            <button type="button" class="segmented-btn" id="btnModeReal" data-mode="REAL" aria-pressed="false">REAL</button>
+          </div>
+          <button type="button" class="btn-arm d-none" id="btnArmToggle" aria-pressed="false">DESARMADO · Armar</button>
+        </div>
+
+        <div class="status-pills" aria-label="Estado de servicios reales">
+          <span class="status-pill" id="pillSession" title="Estado de sesión compartida (iot_jwt_session_v43)"><span class="status-dot"></span><strong id="pillSessionText">Visitante (DEMO)</strong></span>
+          <span class="status-pill warn d-none" id="pillGuestTimer" title="Tiempo restante de reserva de invitado"><span class="status-dot"></span><span>Prueba: </span><strong id="pillGuestTimerText">00:00</strong></span>
+          <span class="status-pill" id="pillApi" title="GET /api/health"><span class="status-dot"></span><span>API AWS: </span><strong id="pillApiText">Comprobando</strong></span>
+          <span class="status-pill" id="pillRds" title="Diagnóstico Amazon RDS"><span class="status-dot"></span><span>RDS: </span><strong id="pillRdsText">Sin verificar</strong></span>
+          <span class="status-pill" id="pillWss" title="WSS /ws/vehiculo/{id}"><span class="status-dot"></span><span>WSS: </span><strong id="pillWssText">Desconectado</strong></span>
+          <span class="status-pill" id="pillIa" title="GET /voice/health"><span class="status-dot"></span><span>IA: </span><strong id="pillIaText">Comprobando</strong></span>
+        </div>
+
+        <div class="d-flex align-items-center gap-2">
+          <button
+            type="button"
+            class="btn-emergency-stop"
+            id="btnEmergencyStop"
+            title="Paro prioritario inmediato (Atajos: Espacio o Esc)"
+          >
+            ■ DETENER (12)
+          </button>
+          <button
+            type="button"
+            class="btn btn-sm btn-outline-info fw-semibold"
+            data-bs-toggle="offcanvas"
+            data-bs-target="#techPanelOffcanvas"
+            aria-controls="techPanelOffcanvas"
+          >
+            Panel técnico
+          </button>
+        </div>
+      </div>
+    </header>
+
+    <!-- Cuerpo principal: 2 columnas escritorio / 1 móvil -->
+    <main class="twin-main">
+      <!-- Columna 1: Visor 3D Three.js -->
+      <section class="viewer-card" id="viewerCard" aria-label="Visor 3D del Gemelo Digital">
+        <div class="viewer-toolbar">
+          <div class="camera-views" role="group" aria-label="Vistas de cámara">
+            <button type="button" class="cam-btn active" data-cam="iso45">45°</button>
+            <button type="button" class="cam-btn" data-cam="front">Frente</button>
+            <button type="button" class="cam-btn" data-cam="back">Atrás</button>
+            <button type="button" class="cam-btn" data-cam="left">Izquierda</button>
+            <button type="button" class="cam-btn" data-cam="right">Derecha</button>
+            <button type="button" class="cam-btn" data-cam="top">Superior</button>
+          </div>
+          <div class="d-flex align-items-center gap-1 flex-wrap">
+            <button
+              type="button"
+              class="cam-btn"
+              id="btnResetCamera"
+              title="Reset visual — no afecta al vehículo físico"
+            >
+              Restablecer vista (solo cámara)
+            </button>
+            <button type="button" class="cam-btn" id="btnFullscreen" title="Alternar pantalla completa del visor 3D">
+              Pantalla completa
+            </button>
+          </div>
+        </div>
+
+        <div class="viewer-stage" id="twinStage">
+          <div class="viewer-overlay-top">
+            <span class="overlay-badge overlay-badge-pose" id="badgePoseStatus">Pose estimada (sin sensores físicos)</span>
+            <div class="d-flex gap-1 flex-wrap">
+              <span class="overlay-badge" id="badgeFps">FPS: --</span>
+              <span class="overlay-badge" id="badgeLatency">WSS→render: -- ms</span>
+            </div>
+          </div>
+          <div class="viewer-overlay-bottom">
+            <span class="overlay-badge" id="badgeMotionState">Estado: Detener (12) · Orugas 0.00 m/s</span>
+            <span class="overlay-badge" id="badgeViewerHealth">Cargando modelo 3D...</span>
+          </div>
+        </div>
+
+        <div class="viewer-status-bar">
+          <div class="lifecycle-steps" aria-label="Etapas de sincronización">
+            <span class="stage-chip" id="stageSolicitado">Solicitado</span>
+            <span>→</span>
+            <span class="stage-chip" id="stageAceptado">Aceptado HTTP</span>
+            <span>→</span>
+            <span class="stage-chip" id="stageWss">Evento WSS recibido</span>
+            <span>→</span>
+            <span class="stage-chip active" id="stagePose">Pose estimada (sin sensores)</span>
+          </div>
+          <span class="text-secondary" id="poseCoordsText">X: 0.000 m · Z: 0.000 m · Rumbo: 0°</span>
+        </div>
+      </section>
+
+      <!-- Columna 2: Controlador Unificado de 4 Modalidades -->
+      <aside class="control-card" aria-label="Controlador unificado de 4 modalidades">
+        <div>
+          <div class="d-flex justify-content-between align-items-center mb-1">
+            <span class="small fw-bold text-uppercase text-info">Modalidad activa (exclusiva)</span>
+            <span class="badge text-bg-dark border border-secondary" id="activeModalityBadge">Joystick (4.1)</span>
+          </div>
+          <div class="modality-tabs" role="tablist" aria-label="Selector de modalidad de entrada">
+            <button type="button" class="modality-tab active" data-modality="joystick" role="tab" aria-selected="true">Joystick</button>
+            <button type="button" class="modality-tab" data-modality="vision" role="tab" aria-selected="false">Visión</button>
+            <button type="button" class="modality-tab" data-modality="sensors" role="tab" aria-selected="false">Sensores</button>
+            <button type="button" class="modality-tab" data-modality="voice" role="tab" aria-selected="false">Voz IA</button>
+          </div>
+        </div>
+
+        <div class="safety-banner d-none" id="inlineSafetyAlert" role="alert"></div>
+        <div class="safety-banner d-none" id="guestExpiredBanner" role="alert">
+          <span id="guestExpiredText">La reserva de invitado concluyó.</span>
+          <a href="./index.html" class="alert-link text-warning ms-1">Volver a Exhibición</a>
+        </div>
+
+        <!-- Modalidad 1: Joystick / Botonera táctil (4.1) -->
+        <section class="modality-pane active" id="pane-joystick" aria-label="Modalidad Joystick y Botonera táctil">
+          <div class="small text-secondary">
+            Mantén pulsado para mover o usa teclado (<kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> / Flechas / <kbd>Q</kbd><kbd>E</kbd> pala). Al soltar se emite <strong>DETENER (12)</strong>.
+          </div>
+
+          <div class="dpad-grid" role="group" aria-label="Tracción y dirección">
+            <button type="button" class="ctrl-btn" data-cmd="8" data-hold="true">↖ Diagonal izq.<small>Cód. 8</small></button>
+            <button type="button" class="ctrl-btn" data-cmd="1" data-hold="true">↑ Avanzar<small>Cód. 1</small></button>
+            <button type="button" class="ctrl-btn" data-cmd="7" data-hold="true">↗ Diagonal der.<small>Cód. 7</small></button>
+
+            <button type="button" class="ctrl-btn" data-cmd="4" data-hold="true">↺ Girar izq.<small>Cód. 4</small></button>
+            <button type="button" class="ctrl-btn stop-center" data-cmd="12">■ DETENER<small>Cód. 12</small></button>
+            <button type="button" class="ctrl-btn" data-cmd="3" data-hold="true">↻ Girar der.<small>Cód. 3</small></button>
+
+            <button type="button" class="ctrl-btn" data-cmd="5" data-hold="true">▲ Alzar pala<small>Cód. 5</small></button>
+            <button type="button" class="ctrl-btn" data-cmd="2" data-hold="true">↓ Retroceder<small>Cód. 2</small></button>
+            <button type="button" class="ctrl-btn" data-cmd="6" data-hold="true">▼ Bajar pala<small>Cód. 6</small></button>
+          </div>
+
+          <div class="aux-grid" role="group" aria-label="Funciones auxiliares y energía">
+            <button type="button" class="ctrl-btn" data-cmd="9">💡 Luces LED<small>Cód. 9</small></button>
+            <button type="button" class="ctrl-btn" data-cmd="10">🔊 Sonido<small>Cód. 10</small></button>
+            <button type="button" class="ctrl-btn" data-cmd="11">▶ Demo fábrica<small>Cód. 11</small></button>
+            <button type="button" class="ctrl-btn" data-cmd="13">⚡ Encender<small>Cód. 13</small></button>
+            <button type="button" class="ctrl-btn" data-cmd="14">⏻ Apagar<small>Cód. 14</small></button>
+            <button type="button" class="ctrl-btn" id="btnQuickResetPose" title="Solo reinicia la pose del simulador local">↺ Reset pose visual<small>Solo simulador</small></button>
+          </div>
+        </section>
+
+        <!-- Modalidad 2: Visión por Computadora (5.1) -->
+        <section class="modality-pane" id="pane-vision" aria-label="Modalidad Visión por Computadora">
+          <div class="d-flex justify-content-between align-items-center gap-2 flex-wrap">
+            <div class="d-flex gap-1">
+              <button type="button" class="btn btn-sm btn-info fw-semibold" id="btnCvStart">Iniciar cámara</button>
+              <button type="button" class="btn btn-sm btn-outline-secondary" id="btnCvStop" disabled>Detener</button>
+              <button type="button" class="btn btn-sm btn-outline-warning" id="btnCvCalibrate" disabled>Calibrar neutral</button>
+            </div>
+            <select class="form-select form-select-sm form-select-dark w-auto" id="cvHandMode" aria-label="Modo de manos">
+              <option value="two_hands">2 Manos</option>
+              <option value="one_hand">1 Mano</option>
+            </select>
+          </div>
+
+          <div class="cv-stage">
+            <video id="cvVideo" class="cv-video mirrored" playsinline muted></video>
+            <canvas id="cvCanvas" class="cv-canvas"></canvas>
+          </div>
+
+          <div class="telemetry-grid">
+            <div class="telemetry-box">
+              <span class="telemetry-label">Estado CV / MediaPipe</span>
+              <span class="telemetry-value small" id="cvStatusText">Inactivo</span>
+            </div>
+            <div class="telemetry-box">
+              <span class="telemetry-label">Gesto detectado</span>
+              <span class="telemetry-value small" id="cvGestureText">Sin mano</span>
+            </div>
+          </div>
+          <div class="small text-secondary">
+            Procesamiento 100 % local (MediaPipe 0.10.14). Puño cerrado = <strong>DETENER (12)</strong> inmediato. Al cambiar de modalidad se apaga la cámara automáticamente.
+          </div>
+        </section>
+
+        <!-- Modalidad 3: Sensores Inerciales (5.2) -->
+        <section class="modality-pane" id="pane-sensors" aria-label="Modalidad Sensores Inerciales">
+          <div class="d-flex gap-1 flex-wrap">
+            <button type="button" class="btn btn-sm btn-info fw-semibold" id="btnSensorsStart">Activar sensores</button>
+            <button type="button" class="btn btn-sm btn-outline-secondary" id="btnSensorsStop" disabled>Desactivar</button>
+            <button type="button" class="btn btn-sm btn-outline-warning" id="btnSensorsCalibrate">Calibrar neutral</button>
+          </div>
+
+          <div class="telemetry-grid">
+            <div class="telemetry-box">
+              <span class="telemetry-label">Estado sensores</span>
+              <span class="telemetry-value small" id="sensorsStatusText">Inactivos</span>
+            </div>
+            <div class="telemetry-box">
+              <span class="telemetry-label">Comando inferido</span>
+              <span class="telemetry-value small" id="sensorsCandidateText">12 · Detener</span>
+            </div>
+            <div class="telemetry-box">
+              <span class="telemetry-label">Inclinación Δβ / Δγ</span>
+              <span class="telemetry-value small" id="sensorsTiltText">0° / 0°</span>
+            </div>
+            <div class="telemetry-box">
+              <span class="telemetry-label">Giro Δα / Az mundo</span>
+              <span class="telemetry-value small" id="sensorsYawText">0° / 0.0 m/s²</span>
+            </div>
+          </div>
+
+          <div class="border border-secondary-subtle rounded p-2 bg-black bg-opacity-25">
+            <div class="small fw-semibold text-info mb-1">Simulador de sensores (escritorio / prueba)</div>
+            <div class="joint-slider-row mb-1">
+              <label for="simBeta">Inclinación β (1/2)</label>
+              <input type="range" id="simBeta" min="-45" max="45" value="0" step="1" class="form-range" />
+              <output id="simBetaVal">0°</output>
+            </div>
+            <div class="joint-slider-row mb-1">
+              <label for="simGamma">Lateral γ (7/8)</label>
+              <input type="range" id="simGamma" min="-45" max="45" value="0" step="1" class="form-range" />
+              <output id="simGammaVal">0°</output>
+            </div>
+            <div class="joint-slider-row mb-2">
+              <label for="simAlpha">Giro α (3/4)</label>
+              <input type="range" id="simAlpha" min="-45" max="45" value="0" step="1" class="form-range" />
+              <output id="simAlphaVal">0°</output>
+            </div>
+            <div class="d-flex gap-1 flex-wrap">
+              <button type="button" class="btn btn-xs btn-outline-info btn-sm" id="btnSimShakeUp">Sacudida ↑ (Alzar 5)</button>
+              <button type="button" class="btn btn-xs btn-outline-info btn-sm" id="btnSimShakeDown">Sacudida ↓ (Bajar 6)</button>
+              <button type="button" class="btn btn-xs btn-outline-secondary btn-sm" id="btnSimNeutral">Centrar</button>
+            </div>
+          </div>
+        </section>
+
+        <!-- Modalidad 4: Voz IA (5.3) -->
+        <section class="modality-pane" id="pane-voice" aria-label="Modalidad Voz IA con confirmación obligatoria">
+          <div class="d-flex justify-content-between align-items-center gap-2 flex-wrap">
+            <div class="d-flex gap-1">
+              <button type="button" class="btn btn-sm btn-info fw-semibold" id="btnVoiceRecord">🎤 Grabar voz (máx. 8 s)</button>
+              <button type="button" class="btn btn-sm btn-outline-danger d-none" id="btnVoiceStopRecord">Detener y enviar</button>
+            </div>
+            <select class="form-select form-select-sm form-select-dark w-auto" id="voiceProvider" aria-label="Proveedor IA">
+              <option value="groq">Groq</option>
+              <option value="gemini">Gemini</option>
+            </select>
+          </div>
+
+          <canvas id="voiceWaveCanvas" class="voice-wave-canvas" width="360" height="58"></canvas>
+          <div class="small text-secondary" id="voiceStatusText">Listo. La IA propone el comando y exige tu confirmación explícita antes de ejecutar.</div>
+
+          <form id="voiceFallbackForm" class="d-flex gap-1">
+            <input
+              type="text"
+              class="form-control form-control-sm form-control-dark"
+              id="voiceFallbackInput"
+              placeholder="Ej: avanza hacia adelante o alza la pala"
+              maxlength="120"
+              aria-label="Frase de comando por voz o texto"
+            />
+            <button type="submit" class="btn btn-sm btn-outline-info text-nowrap" id="btnVoiceTextSend">Interpretar</button>
+          </form>
+
+          <!-- Tarjeta de confirmación explícita obligatoria -->
+          <div class="voice-proposal-card d-none" id="voiceProposalCard" role="region" aria-label="Confirmación obligatoria de comando de voz">
+            <div class="small fw-bold text-warning mb-1">Confirmación explícita obligatoria</div>
+            <div class="small mb-1"><strong>Transcripción:</strong> <span id="voicePropTranscript">—</span></div>
+            <div class="small mb-1"><strong>Comando propuesto:</strong> <span id="voicePropCommand">—</span></div>
+            <div class="small text-secondary mb-2" id="voicePropMeta">Proveedor: — · Latencia: — ms</div>
+            <div class="d-flex gap-2">
+              <button type="button" class="btn btn-sm btn-success fw-bold flex-fill" id="btnVoiceConfirm">Confirmar y ejecutar</button>
+              <button type="button" class="btn btn-sm btn-outline-light" id="btnVoiceCancel">Cancelar</button>
+            </div>
+          </div>
+        </section>
+      </aside>
+    </main>
+
+    <!-- Panel técnico / Offcanvas -->
+    <div
+      class="offcanvas offcanvas-end offcanvas-dark"
+      tabindex="-1"
+      id="techPanelOffcanvas"
+      aria-labelledby="techPanelLabel"
+    >
+      <div class="offcanvas-header border-bottom border-secondary-subtle">
+        <h2 class="offcanvas-title fs-6 fw-bold" id="techPanelLabel">Panel Técnico · Conexión, Calibración y Consola</h2>
+        <button type="button" class="btn-close btn-close-white" data-bs-dismiss="offcanvas" aria-label="Cerrar"></button>
+      </div>
+      <div class="offcanvas-body d-flex flex-column gap-3">
+        <!-- Aviso de seguridad física -->
+        <div class="safety-banner">
+          <strong>Seguridad para modo REAL:</strong> Antes de armar sobre hardware físico verifica el watchdog de seguridad del ESP8266 (<code>MAX_DURACION_SEGURA_MS = 10 s</code>), área libre de obstáculos y parada física local accesible.
+        </div>
+
+        <!-- Sesión JWT AWS -->
+        <section class="border border-secondary-subtle rounded p-2">
+          <div class="d-flex justify-content-between align-items-center mb-2">
+            <h3 class="fs-6 fw-bold mb-0">Sesión JWT (API AWS)</h3>
+            <span class="badge text-bg-secondary" id="authUserBadge">Sin sesión</span>
+          </div>
+          <form id="loginForm" class="d-flex flex-column gap-2">
+            <input type="email" class="form-control form-control-sm form-control-dark" id="loginEmail" placeholder="Correo electrónico" autocomplete="username" required />
+            <input type="password" class="form-control form-control-sm form-control-dark" id="loginPassword" placeholder="Contraseña" autocomplete="current-password" required />
+            <div class="d-flex gap-2">
+              <button type="submit" class="btn btn-sm btn-info fw-semibold flex-fill" id="btnLoginSubmit">Iniciar sesión</button>
+              <button type="button" class="btn btn-sm btn-outline-danger d-none" id="btnLogout">Salir</button>
+            </div>
+          </form>
+          <div class="small text-secondary mt-1" id="loginFeedback">Necesaria para modo REAL, WSS autenticado y Voz IA.</div>
+        </section>
+
+        <!-- Selector de vehículo -->
+        <section class="border border-secondary-subtle rounded p-2">
+          <h3 class="fs-6 fw-bold mb-2">Vehículo y canal WSS</h3>
+          <div class="d-flex gap-2 align-items-center mb-2">
+            <select class="form-select form-select-sm form-select-dark" id="vehicleSelect" aria-label="Vehículo activo">
+              <option value="1">ID #1 · Grúa RC IoT (MOD-GRUA-12F)</option>
+            </select>
+            <button type="button" class="btn btn-sm btn-outline-info text-nowrap" id="btnReconnectWss">Reconectar WSS</button>
+          </div>
+          <div class="small text-secondary" id="wssUrlDisplay">WSS: wss://grua-abraham.duckdns.org/ws/vehiculo/1</div>
+        </section>
+
+        <!-- Probador manual de articulaciones (Solo DEMO) -->
+        <section class="border border-secondary-subtle rounded p-2" id="manualJointsSection">
+          <div class="d-flex justify-content-between align-items-center mb-2">
+            <h3 class="fs-6 fw-bold mb-0">Probador de articulaciones</h3>
+            <span class="badge text-bg-info" id="manualJointsBadge">Solo DEMO</span>
+          </div>
+          <div class="d-flex flex-column gap-1">
+            <div class="joint-slider-row">
+              <label for="jointTurret">turret_pivot</label>
+              <input type="range" id="jointTurret" min="-180" max="180" value="0" step="1" class="form-range" />
+              <output id="jointTurretVal">0°</output>
+            </div>
+            <div class="joint-slider-row">
+              <label for="jointBoom">boom_pivot</label>
+              <input type="range" id="jointBoom" min="18" max="68" value="42" step="1" class="form-range" />
+              <output id="jointBoomVal">42°</output>
+            </div>
+            <div class="joint-slider-row">
+              <label for="jointStick">stick_pivot</label>
+              <input type="range" id="jointStick" min="-118" max="-52" value="-86" step="1" class="form-range" />
+              <output id="jointStickVal">-86°</output>
+            </div>
+            <div class="joint-slider-row">
+              <label for="jointBucket">bucket_pivot</label>
+              <input type="range" id="jointBucket" min="-75" max="15" value="-32" step="1" class="form-range" />
+              <output id="jointBucketVal">-32°</output>
+            </div>
+            <div class="joint-slider-row">
+              <label for="jointTrackL">track_left (m)</label>
+              <input type="range" id="jointTrackL" min="-0.20" max="0.20" value="0" step="0.005" class="form-range" />
+              <output id="jointTrackLVal">0.00</output>
+            </div>
+            <div class="joint-slider-row">
+              <label for="jointTrackR">track_right (m)</label>
+              <input type="range" id="jointTrackR" min="-0.20" max="0.20" value="0" step="0.005" class="form-range" />
+              <output id="jointTrackRVal">0.00</output>
+            </div>
+          </div>
+          <button type="button" class="btn btn-sm btn-outline-secondary w-100 mt-2" id="btnResetPosePanel">Restablecer pose visual (solo simulador)</button>
+        </section>
+
+        <!-- Calibración cinemática -->
+        <section class="border border-secondary-subtle rounded p-2">
+          <h3 class="fs-6 fw-bold mb-2">Calibración del Gemelo 3D</h3>
+          <div class="d-flex flex-column gap-1">
+            <div class="joint-slider-row">
+              <label for="calLinear">Vel. lineal (m/s)</label>
+              <input type="range" id="calLinear" min="0.02" max="0.16" value="0.065" step="0.005" class="form-range" />
+              <output id="calLinearVal">0.065</output>
+            </div>
+            <div class="joint-slider-row">
+              <label for="calTurn">Vel. giro (m/s)</label>
+              <input type="range" id="calTurn" min="0.01" max="0.08" value="0.024" step="0.002" class="form-range" />
+              <output id="calTurnVal">0.024</output>
+            </div>
+            <div class="joint-slider-row">
+              <label for="calArm">Vel. brazo (°/s)</label>
+              <input type="range" id="calArm" min="15" max="75" value="38" step="1" class="form-range" />
+              <output id="calArmVal">38°</output>
+            </div>
+            <div class="joint-slider-row">
+              <label for="calPulse">Pulso máx. (ms)</label>
+              <input type="range" id="calPulse" min="500" max="1200" value="850" step="50" class="form-range" />
+              <output id="calPulseVal">850</output>
+            </div>
+          </div>
+        </section>
+
+        <!-- Consola con marca de hora -->
+        <section class="border border-secondary-subtle rounded p-2">
+          <div class="d-flex justify-content-between align-items-center mb-1">
+            <h3 class="fs-6 fw-bold mb-0">Consola de eventos</h3>
+            <button type="button" class="btn btn-sm btn-outline-secondary py-0 px-2" id="btnClearConsole">Limpiar</button>
+          </div>
+          <div class="console-box" id="eventConsole" role="log" aria-live="polite"></div>
+        </section>
+      </div>
+    </div>
+
+    <footer class="twin-footer">
+      Desarrollado por Abraham Falcon Recinas · CONTROL + Gemelo Digital IoT (5.4) · 2026
+    </footer>
+  </div>
+
+  <script
+    src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"
+    integrity="sha384-YvpcrYf0tY3lHB60NNkmXc5s9fDVZLESaAA55NDzOxhy9GkcIdslK1eN7N6jIeHz"
+    crossorigin="anonymous"
+  ></script>
+  <script type="module" src="./js/twin-app.js?v=5.4.1"></script>
+</body>
+</html>

@@ -30,6 +30,48 @@ let vistaActual = 'auth';
 
 const getEl = (id) => document.getElementById(id);
 const MONITOREO_MAX_REGISTROS = 10;
+const SELECTED_VEHICLE_STORAGE_KEY = 'iot_selected_vehicle_id';
+
+function saveSelectedVehicleId(vehicleId) {
+  const id = Number(vehicleId);
+  if (!Number.isInteger(id) || id <= 0) return;
+  try {
+    sessionStorage.setItem(SELECTED_VEHICLE_STORAGE_KEY, String(id));
+  } catch (_) {
+    // sessionStorage no disponible
+  }
+}
+
+function readSelectedVehicleId() {
+  try {
+    const raw = sessionStorage.getItem(SELECTED_VEHICLE_STORAGE_KEY);
+    if (!raw || !/^\d+$/.test(raw.trim())) return null;
+    const id = Number(raw.trim());
+    return Number.isSafeInteger(id) && id > 0 ? id : null;
+  } catch (_) {
+    return null;
+  }
+}
+
+function clearSelectedVehicleId() {
+  try {
+    sessionStorage.removeItem(SELECTED_VEHICLE_STORAGE_KEY);
+  } catch (_) {
+    // noop
+  }
+}
+
+function syncGemeloLinks(vehicleId = null) {
+  const id = Number(vehicleId);
+  const href =
+    Number.isInteger(id) && id > 0
+      ? `./gemelo.html?vehiculo=${encodeURIComponent(String(id))}`
+      : './gemelo.html';
+  ['navBtnGemelo', 'btnMandoOpenGemelo', 'btnMandoDesktopGemelo'].forEach((elId) => {
+    const el = getEl(elId);
+    if (el) el.setAttribute('href', href);
+  });
+}
 
 const STATE = {
   vehicleId: null,
@@ -1178,6 +1220,8 @@ async function seleccionarVehiculoActivo(vehiculo, { conectarWss = true } = {}) 
   STATE.vehicleId = nuevoId;
   STATE.vehicleInfo = vehiculo;
   api.setVehicleId(nuevoId);
+  saveSelectedVehicleId(nuevoId);
+  syncGemeloLinks(nuevoId);
 
   if (cambioUnidad) {
     STATE.lucesEncendidas = true;
@@ -1403,6 +1447,10 @@ async function aplicarEstadoAutenticacion(session, reason = 'boot') {
     wsService.disconnect('En espera de sesión');
     STATE.vehicleId = null;
     STATE.vehicleInfo = null;
+    if (reason === 'logout' || reason === 'expired') {
+      clearSelectedVehicleId();
+    }
+    syncGemeloLinks(null);
     STATE.comandosVehiculo = [];
     STATE.baseComandosByFisico.clear();
     STATE.fisicoToComandoId.clear();
@@ -1444,7 +1492,10 @@ async function aplicarEstadoAutenticacion(session, reason = 'boot') {
       vehRes.status === 'fulfilled' && vehRes.value.ok && Array.isArray(vehRes.value.data)
         ? vehRes.value.data
         : [];
+    const savedId = readSelectedVehicleId();
     const operable =
+      (savedId &&
+        vehs.find((v) => v.activo && Number(v.id_vehiculo) === savedId)) ||
       vehs.find(
         (v) =>
           v.activo &&
@@ -1471,7 +1522,9 @@ async function aplicarEstadoAutenticacion(session, reason = 'boot') {
 
     const mis = await cargarMisVehiculosModulo();
     if (mis.length > 0) {
-      await seleccionarVehiculoActivo(mis[0]);
+      const savedId = readSelectedVehicleId();
+      const target = (savedId && mis.find((v) => Number(v.id_vehiculo) === savedId)) || mis[0];
+      await seleccionarVehiculoActivo(target);
     } else {
       STATE.vehicleId = null;
       STATE.vehicleInfo = null;

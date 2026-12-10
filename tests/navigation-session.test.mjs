@@ -1,0 +1,160 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+
+import {
+  buildGemeloUrl,
+  computeGuestRemainingSeconds,
+  formatCountdownMMSS,
+  formatSessionPillLabel,
+  parsePositiveIntId,
+  resolveTargetVehicleId,
+} from '../js/session-nav.js';
+import { createTwinMotionEngine } from '../js/twin-motion.js';
+import { createTwinSync, SYNC_STAGES, TWIN_MODES } from '../js/twin-sync.js';
+
+test('parsePositiveIntId valida enteros positivos y rechaza basura/negativos', () => {
+  assert.equal(parsePositiveIntId('7'), 7);
+  assert.equal(parsePositiveIntId(12), 12);
+  assert.equal(parsePositiveIntId('0'), null);
+  assert.equal(parsePositiveIntId('-3'), null);
+  assert.equal(parsePositiveIntId('1.5'), null);
+  assert.equal(parsePositiveIntId('abc'), null);
+  assert.equal(parsePositiveIntId(null), null);
+  assert.equal(parsePositiveIntId(true), null);
+});
+
+test('buildGemeloUrl genera exclusivamente rutas relativas para GitHub Pages', () => {
+  assert.equal(buildGemeloUrl(), './gemelo.html');
+  assert.equal(buildGemeloUrl(null), './gemelo.html');
+  assert.equal(buildGemeloUrl('0'), './gemelo.html');
+  assert.equal(buildGemeloUrl(4), './gemelo.html?vehiculo=4');
+  assert.ok(!buildGemeloUrl(4).startsWith('/'), 'Nunca debe usar ruta absoluta a raíz');
+});
+
+test('resolveTargetVehicleId respeta prioridad: ?vehiculo= > sessionStorage > sesionInvitado > operable > fallback 1', () => {
+  const vehicles = [
+    { id_vehiculo: 3, activo: false },
+    { id_vehiculo: 5, activo: true },
+  ];
+
+  // 1. ?vehiculo= gana sobre todo
+  assert.equal(
+    resolveTargetVehicleId({
+      search: '?vehiculo=9',
+      storedVehicleId: '4',
+      guestSession: { id_vehiculo: 2 },
+      vehicles,
+      fallbackId: 1,
+    }),
+    9,
+  );
+
+  // 2. Query inválido -> cae a storedVehicleId
+  assert.equal(
+    resolveTargetVehicleId({
+      search: '?vehiculo=-2',
+      storedVehicleId: '4',
+      guestSession: { id_vehiculo: 2 },
+      vehicles,
+      fallbackId: 1,
+    }),
+    4,
+  );
+
+  // 3. Sin storage válido -> cae a guestSession.id_vehiculo
+  assert.equal(
+    resolveTargetVehicleId({
+      search: '?vehiculo=abc',
+      storedVehicleId: '0',
+      guestSession: { id_vehiculo: 2 },
+      vehicles,
+      fallbackId: 1,
+    }),
+    2,
+  );
+
+  // 4. Sin query, storage ni guest -> primera unidad activa (5, saltando la 3 inactiva)
+  assert.equal(
+    resolveTargetVehicleId({
+      search: '',
+      storedVehicleId: null,
+      guestSession: null,
+      vehicles,
+      fallbackId: 1,
+    }),
+    5,
+  );
+
+  // 5. Lista vacía -> fallback 1
+  assert.equal(
+    resolveTargetVehicleId({ search: '', storedVehicleId: null, guestSession: null, vehicles: [], fallbackId: 1 }),
+    1,
+  );
+});
+
+test('computeGuestRemainingSeconds y formatCountdownMMSS calculan expiración correctamente', () => {
+  const nowMs = Date.parse('2026-12-09T12:00:00.000Z');
+  assert.equal(
+    computeGuestRemainingSeconds({ fecha_expiracion: '2026-12-09T12:02:05.000Z', segundos_restantes: 50 }, nowMs),
+    125,
+  );
+  assert.equal(formatCountdownMMSS(125), '02:05');
+
+  // Expirada -> 0
+  assert.equal(
+    computeGuestRemainingSeconds({ fecha_expiracion: '2026-12-09T11:59:50.000Z', segundos_restantes: 99 }, nowMs),
+    0,
+  );
+
+  // Respaldo por segundos_restantes cuando falta fecha_expiracion
+  assert.equal(computeGuestRemainingSeconds({ segundos_restantes: 42 }, nowMs), 42);
+  assert.equal(computeGuestRemainingSeconds(null, nowMs), 0);
+});
+
+test('formatSessionPillLabel formatea ANON, ADMIN, USUARIO e INVITADO de forma segura', () => {
+  assert.equal(formatSessionPillLabel(null), 'Visitante (DEMO)');
+  assert.equal(formatSessionPillLabel({ rol: 'ADMIN', nombre: 'Abraham' }), 'Abraham · ADMIN');
+  assert.equal(formatSessionPillLabel({ rol: 'USUARIO', correo: 'tienda@test.local' }), 'tienda · USUARIO');
+  assert.equal(formatSessionPillLabel({ rol: 'INVITADO', nombre: 'Invitado' }), 'Invitado · INVITADO');
+});
+
+test('Expiración y cambio de vehículo en TwinSyncController desarman REAL y bloquean replay previo', async () => {
+  let clock = 50000;
+  const motion = createTwinMotionEngine();
+  const sync = createTwinSync({
+    motionEngine: motion,
+    vehicleId: 1,
+    now: () => clock,
+  });
+
+  sync.setConnectivity({ authenticated: true, apiOnline: true, wsConnected: true });
+  sync.setMode(TWIN_MODES.REAL);
+  sync.setArmed(true);
+
+  // Evento válido en unidad 1
+  const ok1 = sync.handleWsEvent({
+    evento: 'MOVIMIENTO_INDIVIDUAL',
+    id_vehiculo: 1,
+    id_historial: 100,
+    codigo_fisico: 1,
+    timestamp: 50010,
+  });
+  assert.equal(ok1.applied, true);
+
+  // Cambio a unidad 5 -> desarma y pone pose desconocida con barrera temporal
+  clock = 60000;
+  sync.setVehicleId(5);
+  assert.equal(sync.armed, false);
+  assert.equal(sync.getSnapshot().syncStage, SYNC_STAGES.POSE_DESCONOCIDA);
+
+  // Evento obsoleto anterior a la barrera en unidad 5 -> rechazado
+  const stale = sync.handleWsEvent({
+    evento: 'MOVIMIENTO_INDIVIDUAL',
+    id_vehiculo: 5,
+    id_historial: 101,
+    codigo_fisico: 2,
+    timestamp: 55000,
+  });
+  assert.equal(stale.applied, false);
+  assert.equal(stale.reason, 'STALE_BEFORE_RECONNECT');
+});
