@@ -25,6 +25,7 @@ import { createModalityController, MODALITIES } from './modality-controller.js';
 import { createTwinViewer } from './twin-model.js';
 import {
   buildGemeloUrl,
+  buildPlatformLoginUrl,
   computeGuestRemainingSeconds,
   formatCountdownMMSS,
   formatSessionPillLabel,
@@ -227,6 +228,7 @@ class TwinApplication {
     this.$.headerVehicleLabel.textContent = `Unidad #${initialVehicleId} · MOD-GRUA-12F (1:64)`;
     this.$.wssUrlDisplay.textContent = `WSS: ${maskUrlToken(CONFIG.buildDisplayWssUrl(initialVehicleId))}`;
     this._updateSessionPill(null);
+    this._syncLoginLinks(initialVehicleId);
 
     this._restoreAuthSession();
     this._startHealthChecks();
@@ -252,7 +254,7 @@ class TwinApplication {
       'btnVoiceRecord', 'btnVoiceStopRecord', 'voiceProvider', 'voiceWaveCanvas', 'voiceStatusText',
       'voiceFallbackForm', 'voiceFallbackInput', 'btnVoiceTextSend',
       'voiceProposalCard', 'voicePropTranscript', 'voicePropCommand', 'voicePropMeta', 'btnVoiceConfirm', 'btnVoiceCancel',
-      'authUserBadge', 'loginForm', 'loginEmail', 'loginPassword', 'btnLoginSubmit', 'btnLogout', 'loginFeedback',
+      'techPanelOffcanvas', 'anonLoginPrompt', 'btnGemeloGoLogin', 'authSessionSummary', 'authUserBadge', 'authWssStatusText', 'btnLogout',
       'vehicleSelect', 'btnReconnectWss', 'wssUrlDisplay',
       'manualJointsSection', 'manualJointsBadge', 'btnResetPosePanel',
       'jointTurret', 'jointTurretVal', 'jointBoom', 'jointBoomVal', 'jointStick', 'jointStickVal',
@@ -262,6 +264,15 @@ class TwinApplication {
     ];
     for (const id of ids) {
       this.$[id] = document.getElementById(id);
+    }
+  }
+
+  _syncLoginLinks(vehicleId = null) {
+    if (this.$.btnGemeloGoLogin) {
+      this.$.btnGemeloGoLogin.setAttribute(
+        'href',
+        buildPlatformLoginUrl({ returnTo: 'gemelo', vehicleId }),
+      );
     }
   }
 
@@ -356,7 +367,21 @@ class TwinApplication {
       const tag = (e.target?.tagName || '').toLowerCase();
       if (tag === 'input' || tag === 'textarea' || tag === 'select') return;
 
-      if (e.code === 'Space' || e.code === 'Escape') {
+      if (e.code === 'Escape') {
+        const offcanvasOpen = this.$.techPanelOffcanvas?.classList.contains('show');
+        this._stopJoystickHold();
+        if (this._sync.mode === TWIN_MODES.REAL && this._sync.armed) {
+          this._modality.emergencyStop('SHORTCUT_Escape');
+        }
+        // Si el Offcanvas está abierto, NO prevenir Escape para que Bootstrap lo cierre limpiamente
+        if (!offcanvasOpen) {
+          e.preventDefault();
+          this._modality.emergencyStop('SHORTCUT_Escape');
+        }
+        return;
+      }
+
+      if (e.code === 'Space') {
         e.preventDefault();
         this._stopJoystickHold();
         this._modality.emergencyStop(`SHORTCUT_${e.code}`);
@@ -963,27 +988,6 @@ class TwinApplication {
   // Panel Técnico (JWT, Vehículo, Probador DEMO, Calibración, Consola)
   // =========================================================================
   _bindTechPanelEvents() {
-    this.$.loginForm.addEventListener('submit', async (ev) => {
-      ev.preventDefault();
-      const correo = this.$.loginEmail.value.trim();
-      const password = this.$.loginPassword.value;
-      if (!correo || !password) return;
-
-      this.$.btnLoginSubmit.disabled = true;
-      this.$.loginFeedback.textContent = 'Autenticando en API AWS...';
-      const res = await auth.login(correo, password);
-      this.$.btnLoginSubmit.disabled = false;
-
-      if (!res.ok) {
-        this.$.loginFeedback.textContent = res.error || 'Credenciales inválidas.';
-        this._log('error', `Error de inicio de sesión: ${res.error || 'Credenciales inválidas'}`);
-        return;
-      }
-
-      this.$.loginPassword.value = '';
-      this._onAuthenticated(res.usuario || res.user || auth.getUser());
-    });
-
     this.$.btnLogout.addEventListener('click', () => {
       this._stopGuestCountdown();
       this._sync.setArmed(false);
@@ -992,11 +996,10 @@ class TwinApplication {
       auth.logout();
       this._clearStoredVehicleId();
       this._replaceUrlVehicle(null);
+      this._syncLoginLinks(null);
       this._sync.setConnectivity({ authenticated: false, wsConnected: false });
       this._updateSessionPill(null);
-      this.$.authUserBadge.textContent = 'Sin sesión';
-      this.$.btnLogout.classList.add('d-none');
-      this.$.loginFeedback.textContent = 'Sesión cerrada.';
+      this._toggleAuthOffcanvasBlocks(false);
       this.$.guestExpiredBanner.classList.add('d-none');
       this._log('info', 'Sesión JWT cerrada, modo devuelto a DEMO y WSS desconectado.');
       this._renderAllUi();
@@ -1008,6 +1011,7 @@ class TwinApplication {
       this._sync.setVehicleId(vid);
       this._saveStoredVehicleId(vid);
       this._replaceUrlVehicle(vid);
+      this._syncLoginLinks(vid);
       this.$.headerVehicleLabel.textContent = `Unidad #${vid} · MOD-GRUA-12F (1:64)`;
       this.$.wssUrlDisplay.textContent = `WSS: ${maskUrlToken(CONFIG.buildDisplayWssUrl(vid))}`;
       if (auth.isAuthenticated()) {
@@ -1074,16 +1078,43 @@ class TwinApplication {
     });
   }
 
+  _shortWssStatus(state, detail = '') {
+    if (state === 'open') return 'En línea';
+    if (state === 'connecting') return 'Conectando...';
+    const text = String(detail || '');
+    if (/soporte|vendida|4403/i.test(text)) return 'Soporte req.';
+    if (/revocad|expirad|4401|4410/i.test(text)) return 'Acceso cerrado';
+    return 'Desconectado';
+  }
+
+  _toggleAuthOffcanvasBlocks(isAuthenticated, user = null) {
+    this.$.anonLoginPrompt?.classList.toggle('d-none', isAuthenticated);
+    this.$.authSessionSummary?.classList.toggle('d-none', !isAuthenticated);
+    if (isAuthenticated && user) {
+      const rol = String(user.rol || 'USER').toUpperCase();
+      this.$.authUserBadge.textContent = `${user.nombre || user.correo || 'Usuario'} · ${rol}`;
+    } else {
+      this.$.authUserBadge.textContent = 'Sin sesión';
+      if (this.$.authWssStatusText) {
+        this.$.authWssStatusText.textContent = 'Sin sesión activa.';
+      }
+    }
+  }
+
   _bindWsEvents() {
     wsService.on('statusChange', ({ state, detail }) => {
       const connected = state === 'open';
       this._sync.setConnectivity({ wsConnected: connected });
-      this._setPill(
-        this.$.pillWss,
-        this.$.pillWssText,
-        connected ? 'ok' : state === 'connecting' ? 'warn' : 'err',
-        connected ? 'En línea' : detail || 'Desconectado',
-      );
+      const shortLabel = this._shortWssStatus(state, detail);
+      const pillTone = connected ? 'ok' : state === 'connecting' || shortLabel === 'Soporte req.' ? 'warn' : 'err';
+      this.$.pillWss.title = `WSS: ${detail || shortLabel}`;
+      this._setPill(this.$.pillWss, this.$.pillWssText, pillTone, shortLabel);
+
+      if (this.$.authWssStatusText && auth.isAuthenticated()) {
+        this.$.authWssStatusText.textContent = connected
+          ? `WSS en línea · Unidad #${this._sync.vehicleId}`
+          : detail || shortLabel;
+      }
       if (state === 'closed' || state === 'error') {
         if (this._sync.mode === TWIN_MODES.REAL && this._sync.armed) {
           this._sync.handleSafetyDisconnect('WSS_DROPPED');
@@ -1104,6 +1135,12 @@ class TwinApplication {
 
     wsService.on('authError', ({ code, reason }) => {
       this._log('error', `WSS rechazado (${code}): ${reason}`);
+      const shortLabel = Number(code) === 4403 ? 'Soporte req.' : 'Acceso cerrado';
+      this.$.pillWss.title = `WSS (${code}): ${reason}`;
+      this._setPill(this.$.pillWss, this.$.pillWssText, Number(code) === 4403 ? 'warn' : 'err', shortLabel);
+      if (this.$.authWssStatusText) {
+        this.$.authWssStatusText.textContent = reason || `WSS rechazado (${code})`;
+      }
       if (auth.getRole() === 'INVITADO') {
         this._handleGuestSessionExpired(reason || 'Tu reserva de invitado finalizó o fue cancelada.');
         return;
@@ -1174,8 +1211,7 @@ class TwinApplication {
     this._clearStoredVehicleId();
     this._sync.setConnectivity({ authenticated: false, wsConnected: false });
     this._updateSessionPill(null);
-    this.$.authUserBadge.textContent = 'Sin sesión';
-    this.$.btnLogout.classList.add('d-none');
+    this._toggleAuthOffcanvasBlocks(false);
     this.$.guestExpiredText.textContent = `${message} Se desarmó el modo REAL y el simulador volvió a DEMO.`;
     this.$.guestExpiredBanner.classList.remove('d-none');
     this._log('warn', `[Invitado] ${message}`);
@@ -1185,6 +1221,7 @@ class TwinApplication {
   async _restoreAuthSession() {
     if (!auth.isAuthenticated()) {
       this._updateSessionPill(null);
+      this._toggleAuthOffcanvasBlocks(false);
       return;
     }
     const { valid } = await auth.verifySession();
@@ -1192,6 +1229,7 @@ class TwinApplication {
       await this._onAuthenticated(auth.getUser());
     } else {
       this._updateSessionPill(null);
+      this._toggleAuthOffcanvasBlocks(false);
     }
   }
 
@@ -1201,9 +1239,10 @@ class TwinApplication {
     this.$.guestExpiredBanner.classList.add('d-none');
     this._sync.setConnectivity({ authenticated: true });
     this._updateSessionPill(user);
-    this.$.authUserBadge.textContent = `${user.nombre || user.correo || 'Usuario'} (${rol || 'USER'})`;
-    this.$.btnLogout.classList.remove('d-none');
-    this.$.loginFeedback.textContent = 'Sesión JWT activa. Conectando WSS y cargando catálogo...';
+    this._toggleAuthOffcanvasBlocks(true, user);
+    if (this.$.authWssStatusText) {
+      this.$.authWssStatusText.textContent = 'Conectando canal WSS y cargando catálogo...';
+    }
     this._log('success', `Sesión restaurada: ${user.correo || user.nombre || 'OK'} (${rol || 'USER'}).`);
 
     // Flujo dedicado para INVITADO (sessionStorage): conservar sesionInvitado y evitar /api/vehiculos/ (403)

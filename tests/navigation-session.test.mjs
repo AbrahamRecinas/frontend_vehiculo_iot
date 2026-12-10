@@ -3,10 +3,13 @@ import assert from 'node:assert/strict';
 
 import {
   buildGemeloUrl,
+  buildPlatformLoginUrl,
+  buildPostLoginRedirectUrl,
   computeGuestRemainingSeconds,
   formatCountdownMMSS,
   formatSessionPillLabel,
   parsePositiveIntId,
+  parseReturnToTarget,
   resolveTargetVehicleId,
 } from '../js/session-nav.js';
 import { createTwinMotionEngine } from '../js/twin-motion.js';
@@ -157,4 +160,26 @@ test('Expiración y cambio de vehículo en TwinSyncController desarman REAL y bl
   });
   assert.equal(stale.applied, false);
   assert.equal(stale.reason, 'STALE_BEFORE_RECONNECT');
+});
+
+test('P1: parseReturnToTarget aplica lista blanca estricta (previene open redirect)', () => {
+  assert.equal(parseReturnToTarget('?returnTo=gemelo'), 'gemelo');
+  assert.equal(parseReturnToTarget('?returnTo=GEMELO&vehiculo=2'), 'gemelo');
+  assert.equal(parseReturnToTarget('?returnTo=https://evil.com'), null);
+  assert.equal(parseReturnToTarget('?returnTo=//evil.com'), null);
+  assert.equal(parseReturnToTarget('?returnTo=admin'), null);
+  assert.equal(parseReturnToTarget(''), null);
+});
+
+test('P1: buildPlatformLoginUrl y buildPostLoginRedirectUrl construyen rutas relativas seguras', () => {
+  assert.equal(buildPlatformLoginUrl({ returnTo: 'gemelo' }), './index.html?returnTo=gemelo');
+  assert.equal(
+    buildPlatformLoginUrl({ returnTo: 'gemelo', vehicleId: 3 }),
+    './index.html?returnTo=gemelo&vehiculo=3',
+  );
+  assert.ok(!buildPlatformLoginUrl({ returnTo: 'gemelo' }).startsWith('/'));
+
+  assert.equal(buildPostLoginRedirectUrl({ search: '?returnTo=gemelo', vehicleId: 3 }), './gemelo.html?vehiculo=3');
+  assert.equal(buildPostLoginRedirectUrl({ search: '?returnTo=gemelo' }), './gemelo.html');
+  assert.equal(buildPostLoginRedirectUrl({ search: '?vehiculo=3' }), null);
 });
