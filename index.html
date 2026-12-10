@@ -94,6 +94,12 @@
                 <span>Monitoreo</span>
               </button>
             </li>
+            <li class="nav-item" role="presentation" data-roles="ANON,ADMIN,USUARIO,INVITADO">
+              <a class="nav-link app-nav-link" id="navBtnGemelo" href="./gemelo.html" title="Abrir Gemelo Digital 3D (4 modalidades)">
+                <i class="bi bi-badge-3d" aria-hidden="true"></i>
+                <span>Gemelo 3D</span>
+              </a>
+            </li>
           </ul>
         </nav>
 
@@ -305,6 +311,9 @@
                     <button type="button" id="btnGoGuestCatalog" class="btn btn-outline-info btn-sm w-100 auth-guest-btn">
                       <i class="bi bi-shop me-1" aria-hidden="true"></i>Probar vehículos en Exhibición (Invitado)
                     </button>
+                    <a id="btnAuthGemeloDemo" href="./gemelo.html" class="btn btn-outline-secondary btn-sm w-100 mt-1 auth-guest-btn">
+                      <i class="bi bi-badge-3d me-1" aria-hidden="true"></i>Probar Gemelo Digital 3D (Modo DEMO)
+                    </a>
                   </div>
                 </div>
               </div>
@@ -664,6 +673,10 @@
             <span class="mando-led" id="mandoLedRds" title="Amazon RDS"><span class="status-led led-gray"></span><small class="mando-led-tag">RDS</small></span>
           </div>
           <div class="mando-topbar-right">
+            <a id="btnMandoOpenGemelo" href="./gemelo.html" class="btn btn-outline-info btn-sm mando-top-btn" title="Abrir en Gemelo 3D (4 modalidades)">
+              <i class="bi bi-badge-3d" aria-hidden="true"></i>
+              <span class="d-none d-sm-inline ms-1">Gemelo 3D</span>
+            </a>
             <button type="button" id="btnToggleDemoDrawer" class="btn btn-outline-info btn-sm mando-top-btn" aria-expanded="false" aria-controls="demoCard" title="Ver detalles y pasos de rutina">
               <i class="bi bi-collection-play" aria-hidden="true"></i>
               <span class="d-none d-sm-inline ms-1">Rutinas</span>
@@ -692,6 +705,9 @@
                   <span class="badge text-bg-dark border border-secondary font-monospace" id="activeCommandId">ID: 12</span>
                 </div>
                 <span class="badge text-bg-dark border border-secondary text-secondary" id="controlHardwareBadge" title="Estado físico real del ESP8266 en /ws/dispositivo (independiente del WSS del navegador)">Hardware ESP8266: Sin verificar</span>
+                <a id="btnMandoDesktopGemelo" href="./gemelo.html" class="btn btn-outline-info btn-sm py-0 px-2" title="Abrir unidad activa en Gemelo Digital 3D (4 modalidades)">
+                  <i class="bi bi-badge-3d me-1" aria-hidden="true"></i>Abrir en Gemelo 3D
+                </a>
               </div>
             </section>
 
@@ -1882,6 +1898,6 @@
   ></script>
 
   <!-- JavaScript Modular Principal -->
-  <script type="module" src="./assets/js/app.js?v=4.3.8"></script>
+  <script type="module" src="./assets/js/app.js?v=5.4.0"></script>
 </body>
 </html>

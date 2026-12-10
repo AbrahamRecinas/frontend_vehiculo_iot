@@ -1,0 +1,10 @@
+{
+  "name": "frontend-vehiculo-iot-gemelo-digital",
+  "version": "5.4.0",
+  "private": true,
+  "type": "module",
+  "description": "Gemelo Digital 3D (Three.js PBR) y Controlador Unificado de 4 Modalidades para Grúa RC IoT (MOD-GRUA-12F).",
+  "scripts": {
+    "test": "node --test tests/*.test.mjs"
+  }
+}

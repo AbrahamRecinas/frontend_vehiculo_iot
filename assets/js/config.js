@@ -10,11 +10,13 @@ const PRESETS = Object.freeze({
     env: 'prod',
     baseUrl: 'https://grua-abraham.duckdns.org',
     wssBaseUrl: 'wss://grua-abraham.duckdns.org',
+    voiceBaseUrl: 'https://grua-abraham.duckdns.org/voice',
   }),
   local: Object.freeze({
     env: 'local',
     baseUrl: 'http://127.0.0.1:8000',
     wssBaseUrl: 'ws://127.0.0.1:8000',
+    voiceBaseUrl: 'http://127.0.0.1:8001/voice',
   }),
 });
 
@@ -42,7 +44,8 @@ function resolveEnvironment() {
     return PRESETS.prod;
   }
 
-  return requested === 'prod' ? PRESETS.prod : PRESETS.local;
+  // Por defecto apuntar a producción AWS (permitir ?api=local solo en desarrollo local explícito)
+  return requested === 'local' ? PRESETS.local : PRESETS.prod;
 }
 
 const ACTIVE_ENV = resolveEnvironment();
@@ -53,6 +56,7 @@ export const CONFIG = Object.freeze({
 
   BASE_URL: ACTIVE_ENV.baseUrl,
   WSS_BASE_URL: ACTIVE_ENV.wssBaseUrl,
+  VOICE_BASE_URL: ACTIVE_ENV.voiceBaseUrl,
   WSS_URL: `${ACTIVE_ENV.wssBaseUrl}/ws/vehiculo/1`,
 
   HEALTH_PATH: '/api/health',
