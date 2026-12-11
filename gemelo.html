@@ -21,7 +21,7 @@
     rel="stylesheet"
     href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css"
   />
-  <link rel="stylesheet" href="./css/twin.css?v=5.4.4" />
+  <link rel="stylesheet" href="./css/twin.css?v=5.4.5" />
   <script type="importmap">
     {
       "imports": {
@@ -342,9 +342,9 @@
 
         <!-- Modalidad 2: Visión por Computadora (5.1) -->
         <section class="modality-pane" id="pane-vision" aria-label="Modalidad Visión por Computadora">
-          <div class="d-flex justify-content-between align-items-center gap-2 flex-wrap">
-            <div class="d-flex gap-1">
-              <button type="button" class="btn btn-sm btn-info fw-semibold" id="btnCvStart"><i class="bi bi-camera-video me-1" aria-hidden="true"></i>Iniciar cámara</button>
+          <div class="vision-toolbar">
+            <div class="vision-toolbar-btns">
+              <button type="button" class="btn btn-sm btn-info fw-semibold" id="btnCvStart"><i class="bi bi-camera-video me-1" aria-hidden="true"></i><span class="d-none d-sm-inline">Iniciar cámara</span><span class="d-inline d-sm-none">Cámara</span></button>
               <button type="button" class="btn btn-sm btn-outline-light" id="btnCvStop" disabled>Detener</button>
               <button type="button" class="btn btn-sm btn-outline-warning" id="btnCvCalibrate" disabled>Calibrar</button>
             </div>
@@ -644,6 +644,6 @@
     integrity="sha384-YvpcrYf0tY3lHB60NNkmXc5s9fDVZLESaAA55NDzOxhy9GkcIdslK1eN7N6jIeHz"
     crossorigin="anonymous"
   ></script>
-  <script type="module" src="./js/twin-app.js?v=5.4.4"></script>
+  <script type="module" src="./js/twin-app.js?v=5.4.5"></script>
 </body>
 </html>
