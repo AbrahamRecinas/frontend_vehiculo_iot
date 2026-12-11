@@ -695,6 +695,13 @@ function pintarVehiculos() {
       }),
       crearMenuAcciones([
         {
+          icono: 'bi-badge-3d',
+          texto: 'Abrir en Gemelo 3D',
+          accion: 'abrir-gemelo',
+          tipo: 'vehiculo',
+          id: v.id_vehiculo,
+        },
+        {
           icono: 'bi-person-check',
           texto: 'Asignar propietario',
           accion: 'asignar-propietario',
@@ -1842,6 +1849,15 @@ function manejarAccion(btn) {
     const v = ESTADO.vehiculos.find((x) => x.id_vehiculo === id);
     if (v && onOperarVehiculoCallback) {
       onOperarVehiculoCallback(v);
+    }
+  }
+
+  if (accion === 'abrir-gemelo') {
+    if (Number.isInteger(id) && id > 0) {
+      try {
+        sessionStorage.setItem('iot_selected_vehicle_id', String(id));
+      } catch (_) {}
+      window.location.assign(`./gemelo.html?vehiculo=${encodeURIComponent(String(id))}`);
     }
   }
 

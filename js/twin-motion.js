@@ -41,7 +41,7 @@ export const GEOMETRY_M = Object.freeze({
 });
 
 export const JOINT_LIMITS_DEG = Object.freeze({
-  turret: Object.freeze({ min: -180, max: 180, neutral: 0 }),
+  turret: Object.freeze({ min: -150, max: 150, neutral: 0 }),
   boom: Object.freeze({ min: 18, max: 68, neutral: 42 }),
   stick: Object.freeze({ min: -118, max: -52, neutral: -86 }),
   bucket: Object.freeze({ min: -75, max: 15, neutral: -32 }),
@@ -552,9 +552,13 @@ export class TwinMotionEngine {
       this._integrateTracks(cmd.vL, cmd.vR, effectiveDt);
     }
 
-    // 2. Rotación independiente de plataforma superior turret_pivot (códigos 3 y 4)
+    // 2. Rotación independiente de plataforma superior turret_pivot (códigos 3 y 4, tope mecánico ±150°)
     if (cmd.turretDir !== 0) {
-      this._integrateTurret(cmd.turretDir, this._calibration.turretSpeedRadPerSec, effectiveDt);
+      const hitTurretLimit = this._integrateTurret(cmd.turretDir, this._calibration.turretSpeedRadPerSec, effectiveDt);
+      if (hitTurretLimit) {
+        this.stopAll('TURRET_LIMIT_REACHED');
+        return this.getSnapshot();
+      }
     }
 
     // 3. Ciclo continuo acoplado por fase del brazo / pala (códigos 5 y 6)
@@ -571,9 +575,15 @@ export class TwinMotionEngine {
   }
 
   _integrateTurret(turretDir, speedRadPerSec, dt) {
-    const nextRad = normalizeAngleRad(this._state.joints.turretRad + turretDir * speedRadPerSec * dt);
+    const minRad = JOINT_LIMITS_DEG.turret.min * DEG2RAD;
+    const maxRad = JOINT_LIMITS_DEG.turret.max * DEG2RAD;
+    const nextRad = clamp(this._state.joints.turretRad + turretDir * speedRadPerSec * dt, minRad, maxRad);
     this._state.joints.turretRad = nextRad;
     this._state.joints.turretDeg = nextRad / DEG2RAD;
+    return (
+      (turretDir < 0 && nextRad <= minRad + 1e-6) ||
+      (turretDir > 0 && nextRad >= maxRad - 1e-6)
+    );
   }
 
   _integrateTracks(vL, vR, dt) {

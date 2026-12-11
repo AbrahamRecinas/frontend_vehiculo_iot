@@ -63,14 +63,15 @@ test('Integración continua de orugas: delta acotado <= 0.05 s y dirección fís
   assert.ok(snap8.tracks.vR > snap8.tracks.vL);
 });
 
-test('Giro independiente de torreta (3 · derecha, 4 · izquierda): chasis y orugas permanecen inmóviles y envuelve en [-π, π]', () => {
+test('Giro independiente de torreta (3 · derecha, 4 · izquierda): chasis y orugas inmóviles con tope mecánico en ±150°', () => {
   const engine = createTwinMotionEngine({ turretSpeedRadPerSec: 2.0 });
+  const maxRad = (150 * Math.PI) / 180;
 
-  // Código 3: girar derecha -> turretRad/turretDeg negativo (horario visto desde +Y), chasis y orugas en 0
+  // Código 3: girar derecha -> turretRad/turretDeg negativo (horario visto desde +Y), se detiene al llegar a -150°
   engine.applyCommand(3, { durationMs: 6000, isTimedCommand: true });
   let snap3 = engine.getSnapshot();
   for (let i = 0; i < 40; i += 1) {
-    snap3 = engine.step(0.05); // 2.0 s * 2.0 rad/s = -4.0 rad -> envuelto a +2.283 rad
+    snap3 = engine.step(0.05); // intenta avanzar hasta -4.0 rad, pero debe frenar en -150° (~ -2.618 rad)
     assert.equal(snap3.pose.x, 0, 'Chasis X debe permanecer exactamente en 0 durante giro 3');
     assert.equal(snap3.pose.z, 0, 'Chasis Z debe permanecer exactamente en 0 durante giro 3');
     assert.equal(snap3.pose.headingRad, 0, 'Chasis yaw debe permanecer exactamente en 0 durante giro 3');
@@ -78,35 +79,46 @@ test('Giro independiente de torreta (3 · derecha, 4 · izquierda): chasis y oru
     assert.equal(snap3.tracks.vR, 0);
     assert.equal(snap3.tracks.leftOffsetM, 0);
     assert.equal(snap3.tracks.rightOffsetM, 0);
-    assert.ok(snap3.joints.turretRad >= -Math.PI && snap3.joints.turretRad <= Math.PI);
+    assert.ok(snap3.joints.turretDeg >= -150 - 1e-6 && snap3.joints.turretDeg <= 150 + 1e-6);
   }
-  const expectedRightRad = normalizeAngleRad(-4.0);
-  assert.ok(Math.abs(snap3.joints.turretRad - expectedRightRad) < 1e-6);
+  assert.ok(Math.abs(snap3.joints.turretDeg + 150) < 1e-6, 'Debe detenerse exactamente en -150°');
+  assert.ok(Math.abs(snap3.joints.turretRad + maxRad) < 1e-6);
+  assert.equal(snap3.activeCode, 12);
+  assert.equal(snap3.lastAutoStopReason, 'TURRET_LIMIT_REACHED');
 
-  // Verificar signo en el primer paso desde 0: 3 < 0, 4 > 0
-  engine.resetVisualPose();
+  // Insistir con 3 estando en el tope -150° -> permanece detenida en -150° sin dar la vuelta
   engine.applyCommand(3, { durationMs: 800 });
-  const firstRight = engine.step(0.05);
-  assert.ok(firstRight.joints.turretRad < 0 && firstRight.joints.turretDeg < 0);
+  const stillAtMin = engine.step(0.05);
+  assert.ok(Math.abs(stillAtMin.joints.turretDeg + 150) < 1e-6);
+  assert.equal(stillAtMin.activeCode, 12);
+  assert.equal(stillAtMin.lastAutoStopReason, 'TURRET_LIMIT_REACHED');
 
-  engine.resetVisualPose();
-  engine.applyCommand(4, { durationMs: 6000, isTimedCommand: true });
-  const firstLeft = engine.step(0.05);
-  assert.ok(firstLeft.joints.turretRad > 0 && firstLeft.joints.turretDeg > 0);
-  assert.equal(firstLeft.pose.x, 0);
-  assert.equal(firstLeft.pose.z, 0);
-  assert.equal(firstLeft.pose.headingRad, 0);
-  assert.equal(firstLeft.tracks.leftOffsetM, 0);
-  assert.equal(firstLeft.tracks.rightOffsetM, 0);
+  // Girar en sentido contrario (4 · izquierda) desde -150° -> regresa suavemente hasta detenerse en +150°
+  engine.applyCommand(4, { durationMs: 8000, isTimedCommand: true });
+  const revStep = engine.step(0.05);
+  assert.ok(revStep.joints.turretDeg > -150, 'Al enviar giro contrario (4) debe despegar del tope -150°');
 
-  // Giro continuo antihorario con 4 más allá de π -> envuelto suavemente sin NaN ni salto
-  let snap4 = firstLeft;
-  for (let i = 0; i < 45; i += 1) {
+  let snap4 = revStep;
+  for (let i = 0; i < 80; i += 1) {
     snap4 = engine.step(0.05);
-    assert.ok(snap4.joints.turretRad >= -Math.PI && snap4.joints.turretRad <= Math.PI);
+    assert.ok(snap4.joints.turretDeg >= -150 - 1e-6 && snap4.joints.turretDeg <= 150 + 1e-6);
     assert.equal(snap4.pose.headingRad, 0);
     assert.equal(snap4.tracks.rightOffsetM, 0);
   }
+  assert.ok(Math.abs(snap4.joints.turretDeg - 150) < 1e-6, 'Debe detenerse exactamente en +150°');
+  assert.ok(Math.abs(snap4.joints.turretRad - maxRad) < 1e-6);
+  assert.equal(snap4.activeCode, 12);
+  assert.equal(snap4.lastAutoStopReason, 'TURRET_LIMIT_REACHED');
+
+  // Insistir con 4 estando en +150° -> permanece detenida en +150° hasta recibir 3
+  engine.applyCommand(4, { durationMs: 800 });
+  const stillAtMax = engine.step(0.05);
+  assert.ok(Math.abs(stillAtMax.joints.turretDeg - 150) < 1e-6);
+  assert.equal(stillAtMax.activeCode, 12);
+
+  engine.applyCommand(3, { durationMs: 800 });
+  const backFromMax = engine.step(0.05);
+  assert.ok(backFromMax.joints.turretDeg < 150, 'Al enviar 3 desde +150° debe girar en sentido contrario');
 });
 
 test('Auto-detención obligatoria al vencer duración autorizada sin recibir STOP (12)', () => {

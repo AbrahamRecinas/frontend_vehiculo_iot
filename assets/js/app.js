@@ -95,7 +95,7 @@ function syncGemeloLinks(vehicleId = null) {
     Number.isInteger(id) && id > 0
       ? `./gemelo.html?vehiculo=${encodeURIComponent(String(id))}`
       : './gemelo.html';
-  ['navBtnGemelo', 'btnMandoOpenGemelo', 'btnMandoDesktopGemelo', 'btnUserWorkspaceGemelo'].forEach((elId) => {
+  ['btnMandoOpenGemelo', 'btnMandoDesktopGemelo', 'btnUserWorkspaceGemelo'].forEach((elId) => {
     const el = getEl(elId);
     if (el) el.setAttribute('href', href);
   });

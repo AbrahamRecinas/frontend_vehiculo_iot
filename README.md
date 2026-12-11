@@ -15,7 +15,7 @@ flowchart LR
     IDX["./index.html\nPlataforma SPA original\n(app.js + ui.js + admin.js + guest.js)"]
     GEM["./gemelo.html\nGemelo Digital 3D (Three.js PBR)\n+ 4 Modalidades (twin-app.js)"]
 
-    IDX -->|"#navBtnGemelo / #btnAuthGemeloDemo /\n#btnUserWorkspaceGemelo / #btnMandoOpenGemelo\n./gemelo.html?vehiculo={id}"| GEM
+    IDX -->|"#btnAuthGemeloDemo / #btnUserWorkspaceGemelo /\n#btnMandoOpenGemelo / Admin→Unidades\n./gemelo.html?vehiculo={id}"| GEM
     GEM -->|"#twinAppNav (./index.html?view=admin|user-vehicles|control|monitor|guest|auth)\nParo limpio + detener cámara/sensores/mic + WSS off"| IDX
 
     STORE[("Storage compartido\niot_jwt_session_v43\niot_selected_vehicle_id")]
@@ -39,10 +39,10 @@ flowchart LR
 
 | Rol | Al entrar a `./index.html` | Enlaces a `./gemelo.html` | Al entrar a `./gemelo.html` |
 | --- | --- | --- | --- |
-| **`ANON`** | Ve `#authView` (con aviso contextual si llega por `?returnTo=gemelo`) o `#guestView` (`?view=guest`) | `#navBtnGemelo` y `#btnAuthGemeloDemo` | Cabecera con pestañas `Iniciar Sesión`, `Exhibición`, `Gemelo 3D` (activo); unidad `#1` en `DEMO` (`0` POST); pulsar `REAL` mantiene `DEMO` y ofrece enlace guiado al login |
-| **`ADMIN`** | Entra a `#adminView` (o vista `?view=monitor|control`) y sincroniza `#adminVehiculoSelect` con `iot_selected_vehicle_id` | `#navBtnGemelo` + mando 2D (`?vehiculo=<id>`) | Mismas pestañas (`Administración`, `Mando 2D`, `Monitoreo`, `Gemelo 3D` activo), selector de unidad, catálogo/permisos en vivo y `DEMO` por defecto |
-| **`USUARIO`** | Entra a `#userVehiclesView` (o vista `?view=monitor|control`) con acceso directo `#btnUserWorkspaceGemelo` | `#navBtnGemelo`, `#btnUserWorkspaceGemelo` y `#mandoView` | Mismas pestañas (`Mis Vehículos`, `Mando 2D`, `Monitoreo`, `Gemelo 3D` activo), permisos en tiempo real en `REAL` y `DEMO` libre |
-| **`INVITADO`** | Restaura reserva (`#mandoView` o `#guestView`) | `#navBtnGemelo` y `#mandoView` | Conserva `sesionInvitado` de `sessionStorage`, muestra `#guestSessionBanner` con cronómetro y botón `Finalizar prueba`, aplica restricciones de invitado en `REAL` y vuelve a `./index.html?view=guest` al finalizar |
+| **`ANON`** | Ve `#authView` (con aviso contextual si llega por `?returnTo=gemelo`) o `#guestView` (`?view=guest`) | `#btnAuthGemeloDemo` en `#authView` | Cabecera con pestañas `Iniciar Sesión`, `Exhibición`, `Gemelo 3D` (activo); unidad `#1` en `DEMO` (`0` POST); pulsar `REAL` mantiene `DEMO` y ofrece enlace guiado al login |
+| **`ADMIN`** | Entra a `#adminView` (o vista `?view=monitor|control`) y sincroniza `#adminVehiculoSelect` con `iot_selected_vehicle_id` | Menú `Abrir en Gemelo 3D` en `Unidades` + `Mando 2D` (`?vehiculo=<id>`) | Mismas pestañas (`Administración`, `Mando 2D`, `Monitoreo`, `Gemelo 3D` activo), selector de unidad, catálogo/permisos en vivo y `DEMO` por defecto |
+| **`USUARIO`** | Entra a `#userVehiclesView` (o vista `?view=monitor|control`) con acceso directo `#btnUserWorkspaceGemelo` | `#btnUserWorkspaceGemelo` en `Mis Vehículos` y `#mandoView` | Mismas pestañas (`Mis Vehículos`, `Mando 2D`, `Monitoreo`, `Gemelo 3D` activo), permisos en tiempo real en `REAL` y `DEMO` libre |
+| **`INVITADO`** | Restaura reserva (`#mandoView` o `#guestView`) | `#btnMandoOpenGemelo` / `#btnMandoDesktopGemelo` en `#mandoView` tras reservar | Conserva `sesionInvitado` de `sessionStorage`, muestra `#guestSessionBanner` con cronómetro y botón `Finalizar prueba`, aplica restricciones de invitado en `REAL` y vuelve a `./index.html?view=guest` al finalizar |
 
 ### URLs en GitHub Pages (exclusivamente rutas relativas)
 - **Plataforma principal (SPA):** `./index.html`
@@ -170,7 +170,7 @@ Sistema de coordenadas derecho en **metros**: plano de apoyo del suelo en `y = 0
 
 Cinemática aplicada al comportamiento físico real de la unidad:
 - **Tracción diferencial de orugas (`1`, `2`, `7`, `8`):** $v = (v_R + v_L) / 2$ y $\omega = (v_R - v_L) / L$, con $L = 0.034\text{ m}$ (`ω > 0` antihorario/izquierda; `ω < 0` horario/derecha).
-- **Giro independiente de plataforma (`3`, `4`):** rota únicamente `turret_pivot` alrededor de `Y` (arrastrando cabina, brazo y pistones, envuelto en `[-π, π]`), manteniendo chasis y orugas inmóviles (`vL = vR = 0`).
+- **Giro independiente de plataforma (`3`, `4`):** rota únicamente `turret_pivot` alrededor de `Y` (arrastrando cabina, brazo y pistones) con **tope mecánico en `[-150°, +150°]`** (al alcanzar `±150°` se detiene hasta recibir el giro contrario), manteniendo chasis y orugas inmóviles (`vL = vR = 0`).
 - **Ciclo continuo acoplado de brazo/pala (`5`, `6`):** avanza/retrocede la fase `armCyclePhase ∈ [0, 2π)` acoplando `boom_pivot`, `stick_pivot`, `bucket_pivot` y pistones hidráulicos mediante ondas desfasadas dentro de límites seguros (`y >= 0.002 m`), deteniéndose de inmediato en la pose alcanzada ante `12 · DETENER` o vencimiento de duración autorizada (`defaultPulseMs = 850 ms`, `maxPulseMs = 1200 ms`, temporizados hasta `10000 ms`).
 - **Paso de integración:** `dt = Math.min(deltaSec, 0.05)`.
 
@@ -178,8 +178,8 @@ Cinemática aplicada al comportamiento físico real de la unidad:
 | :---: | --- | --- | --- | --- | --- |
 | `1` | **Avanzar** | `excavator_root`, `track_left`, `track_right` | `vL = +v`, `vR = +v`, `ω = 0` (`+Z`) | Radio `0.48 m`, auto-stop al vencer pulso | `0.065 m/s` |
 | `2` | **Retroceder** | `excavator_root`, `track_left`, `track_right` | `vL = -v`, `vR = -v`, `ω = 0` (`-Z`) | Radio `0.48 m`, auto-stop al vencer pulso | `-0.065 m/s` |
-| `3` | **Girar derecha** | **Solo `turret_pivot`** (`cab`, brazo, pistones por jerarquía); `chassis` y orugas inmóviles | Rotación `Y` negativa (horaria vista desde `+Y`), `vL = vR = 0` | Envoltura continua en `[-π, π]`, auto-stop al vencer pulso | `1.35 rad/s` (`≈ 77.3 °/s`) |
-| `4` | **Girar izquierda** | **Solo `turret_pivot`** (`cab`, brazo, pistones por jerarquía); `chassis` y orugas inmóviles | Rotación `Y` positiva (antihoraria vista desde `+Y`), `vL = vR = 0` | Envoltura continua en `[-π, π]`, auto-stop al vencer pulso | `+1.35 rad/s` (`≈ 77.3 °/s`) |
+| `3` | **Girar derecha** | **Solo `turret_pivot`** (`cab`, brazo, pistones por jerarquía); `chassis` y orugas inmóviles | Rotación `Y` negativa (horaria vista desde `+Y`), `vL = vR = 0` | Tope mecánico en **`-150°`** (se detiene hasta giro contrario `4`) | `1.35 rad/s` (`≈ 77.3 °/s`) |
+| `4` | **Girar izquierda** | **Solo `turret_pivot`** (`cab`, brazo, pistones por jerarquía); `chassis` y orugas inmóviles | Rotación `Y` positiva (antihoraria vista desde `+Y`), `vL = vR = 0` | Tope mecánico en **`+150°`** (se detiene hasta giro contrario `3`) | `+1.35 rad/s` (`≈ 77.3 °/s`) |
 | `5` | **Alzar pala** | `boom_pivot`, `stick_pivot`, `bucket_pivot`, pistones | Ciclo continuo acoplado `+armCycleSpeed·dt` (`phase ∈ [0, 2π)`) | `boom [18°, 68°]`, `stick [-118°, -52°]`, `bucket [-75°, 15°]`, `y >= 0.002 m`; congela pose al detener/expirar | `2.4 rad/s` (`~2.62 s/ciclo`) |
 | `6` | **Bajar pala** | `boom_pivot`, `stick_pivot`, `bucket_pivot`, pistones | Ciclo continuo acoplado en sentido inverso `-armCycleSpeed·dt` | `boom [18°, 68°]`, `stick [-118°, -52°]`, `bucket [-75°, 15°]`, `y >= 0.002 m`; congela pose al detener/expirar | `-2.4 rad/s` (`~2.62 s/ciclo`) |
 | `7` | **Diagonal derecha** | `excavator_root`, `track_left`, `track_right` | `vL = +v`, `vR = +0.42·v` (`v > 0, ω < 0`) | Auto-stop al vencer pulso | `0.065 / 0.027 m/s` |
