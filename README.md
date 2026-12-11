@@ -15,7 +15,7 @@ flowchart LR
     IDX["./index.html\nPlataforma SPA original\n(app.js + ui.js + admin.js + guest.js)"]
     GEM["./gemelo.html\nGemelo Digital 3D (Three.js PBR)\n+ 4 Modalidades (twin-app.js)"]
 
-    IDX -->|"#btnAuthGemeloDemo / #btnUserWorkspaceGemelo /\n#btnMandoOpenGemelo / Admin→Unidades\n./gemelo.html?vehiculo={id}"| GEM
+    IDX -->|"#btnUserWorkspaceGemelo / #btnMandoOpenGemelo /\nAdmin→Unidades\n./gemelo.html?vehiculo={id}"| GEM
     GEM -->|"#twinAppNav (./index.html?view=admin|user-vehicles|control|monitor|guest|auth)\nParo limpio + detener cámara/sensores/mic + WSS off"| IDX
 
     STORE[("Storage compartido\niot_jwt_session_v43\niot_selected_vehicle_id")]
@@ -39,7 +39,7 @@ flowchart LR
 
 | Rol | Al entrar a `./index.html` | Enlaces a `./gemelo.html` | Al entrar a `./gemelo.html` |
 | --- | --- | --- | --- |
-| **`ANON`** | Ve `#authView` (con aviso contextual si llega por `?returnTo=gemelo`) o `#guestView` (`?view=guest`) | `#btnAuthGemeloDemo` en `#authView` | Cabecera con pestañas `Iniciar Sesión`, `Exhibición`, `Gemelo 3D` (activo); unidad `#1` en `DEMO` (`0` POST); pulsar `REAL` mantiene `DEMO` y ofrece enlace guiado al login |
+| **`ANON`** | Ve `#authView` (con aviso contextual si llega por `?returnTo=gemelo`) o `#guestView` (`?view=guest`) | Acceso directo por URL `./gemelo.html` (Modo DEMO) | Cabecera con pestañas `Iniciar Sesión`, `Exhibición`, `Gemelo 3D` (activo); unidad `#1` en `DEMO` (`0` POST); pulsar `REAL` mantiene `DEMO` y ofrece enlace guiado al login |
 | **`ADMIN`** | Entra a `#adminView` (o vista `?view=monitor|control`) y sincroniza `#adminVehiculoSelect` con `iot_selected_vehicle_id` | Menú `Abrir en Gemelo 3D` en `Unidades` + `Mando 2D` (`?vehiculo=<id>`) | Mismas pestañas (`Administración`, `Mando 2D`, `Monitoreo`, `Gemelo 3D` activo), selector de unidad, catálogo/permisos en vivo y `DEMO` por defecto |
 | **`USUARIO`** | Entra a `#userVehiclesView` (o vista `?view=monitor|control`) con acceso directo `#btnUserWorkspaceGemelo` | `#btnUserWorkspaceGemelo` en `Mis Vehículos` y `#mandoView` | Mismas pestañas (`Mis Vehículos`, `Mando 2D`, `Monitoreo`, `Gemelo 3D` activo), permisos en tiempo real en `REAL` y `DEMO` libre |
 | **`INVITADO`** | Restaura reserva (`#mandoView` o `#guestView`) | `#btnMandoOpenGemelo` / `#btnMandoDesktopGemelo` en `#mandoView` tras reservar | Conserva `sesionInvitado` de `sessionStorage`, muestra `#guestSessionBanner` con cronómetro y botón `Finalizar prueba`, aplica restricciones de invitado en `REAL` y vuelve a `./index.html?view=guest` al finalizar |
