@@ -65,8 +65,8 @@ export const DEFAULT_CALIBRATION = Object.freeze({
 export const MOD_GRUA_12F_CATALOG = Object.freeze([
   Object.freeze({ code: 1, name: 'Avanzar', type: 'motion', defaultMs: 850 }),
   Object.freeze({ code: 2, name: 'Retroceder', type: 'motion', defaultMs: 850 }),
-  Object.freeze({ code: 3, name: 'Girar derecha', type: 'motion', defaultMs: 850 }),
-  Object.freeze({ code: 4, name: 'Girar izquierda', type: 'motion', defaultMs: 850 }),
+  Object.freeze({ code: 3, name: 'Girar izquierda', type: 'motion', defaultMs: 850 }),
+  Object.freeze({ code: 4, name: 'Girar derecha', type: 'motion', defaultMs: 850 }),
   Object.freeze({ code: 5, name: 'Alzar pala', type: 'arm', defaultMs: 900 }),
   Object.freeze({ code: 6, name: 'Bajar pala', type: 'arm', defaultMs: 900 }),
   Object.freeze({ code: 7, name: 'Diagonal derecha', type: 'motion', defaultMs: 850 }),
@@ -434,11 +434,11 @@ export class TwinMotionEngine {
         vL = -vLin;
         vR = -vLin;
         break;
-      case 3: // Girar derecha (solo torreta turret_pivot horario desde +Y, chasis y orugas inmóviles)
-        turretDir = -1;
-        break;
-      case 4: // Girar izquierda (solo torreta turret_pivot antihorario desde +Y, chasis y orugas inmóviles)
+      case 3: // Girar izquierda (solo torreta turret_pivot antihorario +Y hacia +150°, chasis y orugas inmóviles)
         turretDir = +1;
+        break;
+      case 4: // Girar derecha (solo torreta turret_pivot horario -Y hacia -150°, chasis y orugas inmóviles)
+        turretDir = -1;
         break;
       case 5: // Alzar pala (avance continuo en fase del ciclo acoplado)
         armDir = +1;

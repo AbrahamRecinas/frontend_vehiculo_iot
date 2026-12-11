@@ -20,8 +20,8 @@ const STOP_CODE = 12;
 const COMMAND_LABELS = Object.freeze({
   1: "Avanzar",
   2: "Retroceder",
-  3: "Girar derecha",
-  4: "Girar izquierda",
+  3: "Girar izquierda",
+  4: "Girar derecha",
   7: "Diagonal derecha",
   8: "Diagonal izquierda",
   12: "Detener",
@@ -333,10 +333,10 @@ export function evaluateOrientation(sample, calibration, config = {}, prevState 
     }
   } else if (chosen.axis === "alpha") {
     if (chosen.value < 0) {
-      physicalCode = 3; // Girar derecha (rotación horaria)
+      physicalCode = 4; // Girar derecha (rotación horaria)
       action = "cabinRight";
     } else {
-      physicalCode = 4; // Girar izquierda (rotación antihoraria)
+      physicalCode = 3; // Girar izquierda (rotación antihoraria)
       action = "cabinLeft";
     }
   }

@@ -818,33 +818,137 @@ kbd {
   font-variant-numeric: tabular-nums;
 }
 
-.sensor-sim-details {
+.sensor-sim-details,
+.vision-gestures-details {
   border: 1px solid var(--border-subtle);
   border-radius: 10px;
   padding: 0.45rem 0.55rem;
   background: rgba(7, 11, 20, 0.65);
+  min-width: 0;
 }
 
-.sensor-sim-details > summary {
+.sensor-sim-details > summary,
+.vision-gestures-details > summary {
   cursor: pointer;
   list-style: none;
   display: flex;
   align-items: center;
   justify-content: space-between;
+  gap: 0.4rem;
+  user-select: none;
 }
 
-.sensor-sim-details > summary::-webkit-details-marker {
+.sensor-sim-details > summary::-webkit-details-marker,
+.vision-gestures-details > summary::-webkit-details-marker {
   display: none;
 }
 
-.sensor-sim-details > summary::after {
+.sensor-sim-details > summary::after,
+.vision-gestures-details > summary::after {
   content: "▸";
   color: var(--text-muted);
   transition: transform 0.15s ease;
+  flex-shrink: 0;
 }
 
-.sensor-sim-details[open] > summary::after {
+.sensor-sim-details[open] > summary::after,
+.vision-gestures-details[open] > summary::after {
   transform: rotate(90deg);
+}
+
+.vision-gestures-body {
+  margin-top: 0.45rem;
+  padding-top: 0.45rem;
+  border-top: 1px solid var(--border-subtle);
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  max-height: 255px;
+  overflow-y: auto;
+  overflow-x: hidden;
+  padding-right: 0.15rem;
+}
+
+.gesture-guide-group {
+  display: flex;
+  flex-direction: column;
+  gap: 0.22rem;
+  min-width: 0;
+}
+
+.gesture-guide-heading {
+  font-size: 0.65rem;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+  color: var(--accent-sky);
+  line-height: 1.25;
+}
+
+.gesture-guide-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.18rem;
+}
+
+.gesture-guide-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.45rem;
+  padding: 0.22rem 0.38rem;
+  border-radius: 7px;
+  background: rgba(15, 23, 42, 0.72);
+  border: 1px solid rgba(148, 163, 184, 0.12);
+  font-size: 0.71rem;
+  line-height: 1.25;
+  min-width: 0;
+}
+
+.gesture-pose {
+  color: var(--text-main);
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.gesture-action {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  flex-shrink: 0;
+  color: #cbd5e1;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.gesture-code-chip {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 1.35rem;
+  padding: 0.04rem 0.28rem;
+  border-radius: 5px;
+  font-family: var(--font-mono);
+  font-size: 0.65rem;
+  font-weight: 700;
+  background: var(--accent-soft);
+  border: 1px solid rgba(56, 189, 248, 0.4);
+  color: #e0f2fe;
+}
+
+.gesture-code-chip--danger {
+  background: rgba(239, 68, 68, 0.2);
+  border-color: rgba(239, 68, 68, 0.55);
+  color: #fecaca;
+}
+
+.gesture-code-chip--muted {
+  background: rgba(148, 163, 184, 0.14);
+  border-color: rgba(148, 163, 184, 0.3);
+  color: var(--text-muted);
 }
 
 /* === Modalidad 4: Voz IA === */

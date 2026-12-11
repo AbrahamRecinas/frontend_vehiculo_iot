@@ -100,8 +100,8 @@ function interpretLocalDemoPhrase(text) {
     { re: /\b(diagonal izquierda)\b/, code: 8, name: 'Diagonal izquierda', ms: 850 },
     { re: /\b(avanza|avanzar|adelante)\b/, code: 1, name: 'Avanzar', ms: 850 },
     { re: /\b(retrocede|retroceder|atras|reversa)\b/, code: 2, name: 'Retroceder', ms: 850 },
-    { re: /\b(gira.*derecha|derecha)\b/, code: 3, name: 'Girar derecha', ms: 850 },
-    { re: /\b(gira.*izquierda|izquierda)\b/, code: 4, name: 'Girar izquierda', ms: 850 },
+    { re: /\b(gira.*izquierda|izquierda)\b/, code: 3, name: 'Girar izquierda', ms: 850 },
+    { re: /\b(gira.*derecha|derecha)\b/, code: 4, name: 'Girar derecha', ms: 850 },
     { re: /\b(alza|sube|levanta|eleva).*(pala|brazo)\b/, code: 5, name: 'Alzar pala', ms: 900 },
     { re: /\b(baja|desciende).*(pala|brazo)\b/, code: 6, name: 'Bajar pala', ms: 900 },
     { re: /\b(luces|luz|faros)\b/, code: 9, name: 'Luces', ms: 0 },
@@ -484,8 +484,8 @@ class TwinApplication {
       const keyMap = {
         KeyW: 1, ArrowUp: 1,
         KeyS: 2, ArrowDown: 2,
-        KeyD: 3, ArrowRight: 3,
-        KeyA: 4, ArrowLeft: 4,
+        KeyA: 3, ArrowLeft: 3,
+        KeyD: 4, ArrowRight: 4,
         KeyQ: 5, KeyE: 6,
       };
       const code = keyMap[e.code];
@@ -506,8 +506,8 @@ class TwinApplication {
       const keyMap = {
         KeyW: 1, ArrowUp: 1,
         KeyS: 2, ArrowDown: 2,
-        KeyD: 3, ArrowRight: 3,
-        KeyA: 4, ArrowLeft: 4,
+        KeyA: 3, ArrowLeft: 3,
+        KeyD: 4, ArrowRight: 4,
         KeyQ: 5, KeyE: 6,
       };
       if (keyMap[e.code] === this._keyboardActiveCode) {

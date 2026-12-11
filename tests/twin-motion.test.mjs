@@ -12,6 +12,8 @@ import {
   normalizeAngleRad,
   TWO_PI,
 } from '../js/twin-motion.js';
+import { getGestureLegend } from '../js/cv/gesture-engine.js';
+import { createInitialOrientationState, evaluateOrientation } from '../js/sensors/orientation-engine.js';
 
 test('Cinemática diferencial: v = (vR + vL)/2 y omega = (vR - vL)/L con signos consistentes', () => {
   const L = GEOMETRY_M.trackSeparationL; // 0.034 m
@@ -63,15 +65,15 @@ test('Integración continua de orugas: delta acotado <= 0.05 s y dirección fís
   assert.ok(snap8.tracks.vR > snap8.tracks.vL);
 });
 
-test('Giro independiente de torreta (3 · derecha, 4 · izquierda): chasis y orugas inmóviles con tope mecánico en ±150°', () => {
+test('Giro independiente de torreta (3 · izquierda, 4 · derecha): chasis y orugas inmóviles con tope mecánico en ±150°', () => {
   const engine = createTwinMotionEngine({ turretSpeedRadPerSec: 2.0 });
   const maxRad = (150 * Math.PI) / 180;
 
-  // Código 3: girar derecha -> turretRad/turretDeg negativo (horario visto desde +Y), se detiene al llegar a -150°
+  // Código 3: girar izquierda -> turretRad/turretDeg positivo (antihorario visto desde +Y), se detiene al llegar a +150°
   engine.applyCommand(3, { durationMs: 6000, isTimedCommand: true });
   let snap3 = engine.getSnapshot();
   for (let i = 0; i < 40; i += 1) {
-    snap3 = engine.step(0.05); // intenta avanzar hasta -4.0 rad, pero debe frenar en -150° (~ -2.618 rad)
+    snap3 = engine.step(0.05); // intenta avanzar hasta +4.0 rad, pero debe frenar en +150° (~ +2.618 rad)
     assert.equal(snap3.pose.x, 0, 'Chasis X debe permanecer exactamente en 0 durante giro 3');
     assert.equal(snap3.pose.z, 0, 'Chasis Z debe permanecer exactamente en 0 durante giro 3');
     assert.equal(snap3.pose.headingRad, 0, 'Chasis yaw debe permanecer exactamente en 0 durante giro 3');
@@ -81,22 +83,22 @@ test('Giro independiente de torreta (3 · derecha, 4 · izquierda): chasis y oru
     assert.equal(snap3.tracks.rightOffsetM, 0);
     assert.ok(snap3.joints.turretDeg >= -150 - 1e-6 && snap3.joints.turretDeg <= 150 + 1e-6);
   }
-  assert.ok(Math.abs(snap3.joints.turretDeg + 150) < 1e-6, 'Debe detenerse exactamente en -150°');
-  assert.ok(Math.abs(snap3.joints.turretRad + maxRad) < 1e-6);
+  assert.ok(Math.abs(snap3.joints.turretDeg - 150) < 1e-6, 'Debe detenerse exactamente en +150°');
+  assert.ok(Math.abs(snap3.joints.turretRad - maxRad) < 1e-6);
   assert.equal(snap3.activeCode, 12);
   assert.equal(snap3.lastAutoStopReason, 'TURRET_LIMIT_REACHED');
 
-  // Insistir con 3 estando en el tope -150° -> permanece detenida en -150° sin dar la vuelta
+  // Insistir con 3 estando en el tope +150° -> permanece detenida en +150° sin dar la vuelta
   engine.applyCommand(3, { durationMs: 800 });
-  const stillAtMin = engine.step(0.05);
-  assert.ok(Math.abs(stillAtMin.joints.turretDeg + 150) < 1e-6);
-  assert.equal(stillAtMin.activeCode, 12);
-  assert.equal(stillAtMin.lastAutoStopReason, 'TURRET_LIMIT_REACHED');
+  const stillAtMax = engine.step(0.05);
+  assert.ok(Math.abs(stillAtMax.joints.turretDeg - 150) < 1e-6);
+  assert.equal(stillAtMax.activeCode, 12);
+  assert.equal(stillAtMax.lastAutoStopReason, 'TURRET_LIMIT_REACHED');
 
-  // Girar en sentido contrario (4 · izquierda) desde -150° -> regresa suavemente hasta detenerse en +150°
+  // Girar en sentido contrario (4 · derecha) desde +150° -> regresa suavemente hasta detenerse en -150°
   engine.applyCommand(4, { durationMs: 8000, isTimedCommand: true });
   const revStep = engine.step(0.05);
-  assert.ok(revStep.joints.turretDeg > -150, 'Al enviar giro contrario (4) debe despegar del tope -150°');
+  assert.ok(revStep.joints.turretDeg < 150, 'Al enviar giro contrario (4) debe despegar del tope +150°');
 
   let snap4 = revStep;
   for (let i = 0; i < 80; i += 1) {
@@ -105,20 +107,20 @@ test('Giro independiente de torreta (3 · derecha, 4 · izquierda): chasis y oru
     assert.equal(snap4.pose.headingRad, 0);
     assert.equal(snap4.tracks.rightOffsetM, 0);
   }
-  assert.ok(Math.abs(snap4.joints.turretDeg - 150) < 1e-6, 'Debe detenerse exactamente en +150°');
-  assert.ok(Math.abs(snap4.joints.turretRad - maxRad) < 1e-6);
+  assert.ok(Math.abs(snap4.joints.turretDeg + 150) < 1e-6, 'Debe detenerse exactamente en -150°');
+  assert.ok(Math.abs(snap4.joints.turretRad + maxRad) < 1e-6);
   assert.equal(snap4.activeCode, 12);
   assert.equal(snap4.lastAutoStopReason, 'TURRET_LIMIT_REACHED');
 
-  // Insistir con 4 estando en +150° -> permanece detenida en +150° hasta recibir 3
+  // Insistir con 4 estando en -150° -> permanece detenida en -150° hasta recibir 3
   engine.applyCommand(4, { durationMs: 800 });
-  const stillAtMax = engine.step(0.05);
-  assert.ok(Math.abs(stillAtMax.joints.turretDeg - 150) < 1e-6);
-  assert.equal(stillAtMax.activeCode, 12);
+  const stillAtMin = engine.step(0.05);
+  assert.ok(Math.abs(stillAtMin.joints.turretDeg + 150) < 1e-6);
+  assert.equal(stillAtMin.activeCode, 12);
 
   engine.applyCommand(3, { durationMs: 800 });
-  const backFromMax = engine.step(0.05);
-  assert.ok(backFromMax.joints.turretDeg < 150, 'Al enviar 3 desde +150° debe girar en sentido contrario');
+  const backFromMin = engine.step(0.05);
+  assert.ok(backFromMin.joints.turretDeg > -150, 'Al enviar 3 desde -150° debe girar en sentido contrario');
 });
 
 test('Auto-detención obligatoria al vencer duración autorizada sin recibir STOP (12)', () => {
@@ -254,8 +256,8 @@ test('U2: updateCalibration({ turretSpeedRadPerSec }) ajusta la velocidad angula
   fastEngine.applyCommand(3, { durationMs: 800 });
   const fastSnap = fastEngine.step(0.05);
 
-  assert.ok(Math.abs(slowSnap.joints.turretRad + 0.04) < 1e-6);
-  assert.ok(Math.abs(fastSnap.joints.turretRad + 0.12) < 1e-6);
+  assert.ok(Math.abs(slowSnap.joints.turretRad - 0.04) < 1e-6);
+  assert.ok(Math.abs(fastSnap.joints.turretRad - 0.12) < 1e-6);
   assert.ok(Math.abs(fastSnap.joints.turretRad) > Math.abs(slowSnap.joints.turretRad) * 2.5);
   assert.equal(fastSnap.pose.x, 0);
   assert.equal(fastSnap.pose.z, 0);
@@ -265,6 +267,36 @@ test('U2: updateCalibration({ turretSpeedRadPerSec }) ajusta la velocidad angula
 
   fastEngine.resetVisualPose();
   fastEngine.applyCommand(4, { durationMs: 800 });
-  const leftSnap = fastEngine.step(0.05);
-  assert.ok(Math.abs(leftSnap.joints.turretRad - 0.12) < 1e-6);
+  const rightSnap = fastEngine.step(0.05);
+  assert.ok(Math.abs(rightSnap.joints.turretRad + 0.12) < 1e-6);
+});
+
+test('Alineación hardware 3/4 en Sensores (orientation-engine) y Visión (gesture-engine)', () => {
+  const cal = { alpha0: 0, beta0: 0, gamma0: 0, screenAngle: 0 };
+  const leftYaw = evaluateOrientation(
+    { alpha: 35, beta: 0, gamma: 0, screenAngle: 0 },
+    cal,
+    createInitialOrientationState(),
+  );
+  assert.equal(leftYaw.candidate.physicalCode, 3);
+  assert.equal(leftYaw.candidate.action, 'cabinLeft');
+
+  const rightYaw = evaluateOrientation(
+    { alpha: -35, beta: 0, gamma: 0, screenAngle: 0 },
+    cal,
+    createInitialOrientationState(),
+  );
+  assert.equal(rightYaw.candidate.physicalCode, 4);
+  assert.equal(rightYaw.candidate.action, 'cabinRight');
+
+  const twoHands = getGestureLegend('two_hands');
+  const oneHand = getGestureLegend('one_hand');
+  assert.equal(twoHands.find((g) => g.gesture.includes('Índice izquierda'))?.physicalCode, 3);
+  assert.equal(twoHands.find((g) => g.gesture.includes('Índice derecha'))?.physicalCode, 4);
+  assert.equal(twoHands.find((g) => g.gesture.includes('4 dedos'))?.physicalCode, 3);
+  assert.equal(twoHands.find((g) => g.gesture.includes('3 dedos'))?.physicalCode, 4);
+  assert.equal(oneHand.find((g) => g.gesture.includes('Índice izquierda'))?.physicalCode, 3);
+  assert.equal(oneHand.find((g) => g.gesture.includes('Índice derecha'))?.physicalCode, 4);
+  assert.equal(oneHand.find((g) => g.gesture.includes('5 dedos'))?.physicalCode, 3);
+  assert.equal(oneHand.find((g) => g.gesture.includes('4 dedos'))?.physicalCode, 4);
 });
