@@ -1,6 +1,7 @@
 /**
  * twin-app.js
  * Orquestador principal de la Práctica 5.4: Gemelo Digital 3D (Three.js PBR) + Controlador de 4 Modalidades.
+ * Integrado con cabecera unificada (#twinAppNav), modal nativo Ajustes 3D (#modalTwinSettings) y permisos en vivo.
  *
  * Reutiliza sin duplicar contratos:
  * - ../assets/js/config.js
@@ -26,6 +27,7 @@ import { createTwinViewer } from './twin-model.js';
 import {
   buildGemeloUrl,
   buildPlatformLoginUrl,
+  buildPlatformViewUrl,
   computeGuestRemainingSeconds,
   formatCountdownMMSS,
   formatSessionPillLabel,
@@ -66,20 +68,24 @@ const MEDIAPIPE_PINNED_CONFIG = Object.freeze({
   }),
 });
 
-const MODALITY_LABELS = Object.freeze({
-  joystick: 'Joystick (4.1)',
-  vision: 'Visión (5.1)',
-  sensors: 'Sensores (5.2)',
-  voice: 'Voz IA (5.3)',
+const ROLE_LABELS = Object.freeze({
+  ADMIN: 'Admin',
+  USUARIO: 'Usuario',
+  INVITADO: 'Invitado',
 });
 
-function formatTimeStamp() {
+const ROLE_BADGE_CLASSES = Object.freeze({
+  ADMIN: 'text-bg-warning text-dark',
+  USUARIO: 'text-bg-info text-dark',
+  INVITADO: 'text-bg-secondary',
+});
+
+function formatShortTime() {
   const d = new Date();
   const hh = String(d.getHours()).padStart(2, '0');
   const mm = String(d.getMinutes()).padStart(2, '0');
   const ss = String(d.getSeconds()).padStart(2, '0');
-  const ms = String(d.getMilliseconds()).padStart(3, '0');
-  return `${hh}:${mm}:${ss}.${ms}`;
+  return `${hh}:${mm}:${ss}`;
 }
 
 /**
@@ -222,58 +228,130 @@ class TwinApplication {
     this._bindVisionEvents();
     this._bindSensorsEvents();
     this._bindVoiceEvents();
-    this._bindTechPanelEvents();
+    this._bindSettingsAndSessionEvents();
     this._bindWsEvents();
 
-    this.$.headerVehicleLabel.textContent = `Unidad #${initialVehicleId} · MOD-GRUA-12F (1:64)`;
-    this.$.wssUrlDisplay.textContent = `WSS: ${maskUrlToken(CONFIG.buildDisplayWssUrl(initialVehicleId))}`;
-    this._updateSessionPill(null);
-    this._syncLoginLinks(initialVehicleId);
+    if (this.$.envBadge) {
+      this.$.envBadge.textContent = CONFIG.ENV === 'local' ? 'LOCAL' : 'AWS';
+      this.$.envBadge.className =
+        CONFIG.ENV === 'local'
+          ? 'badge bg-warning-subtle text-warning border border-warning-subtle d-none d-md-inline-block'
+          : 'badge bg-info-subtle text-info border border-info-subtle d-none d-md-inline-block';
+    }
+
+    if (this.$.sensorSimDetails && typeof window.matchMedia === 'function') {
+      this.$.sensorSimDetails.open = window.matchMedia(
+        '(hover: hover) and (pointer: fine) and (min-width: 768px)',
+      ).matches;
+    }
+
+    this.$.headerVehicleLabel.textContent = `Unidad #${initialVehicleId} · MOD-GRUA-12F`;
+    this._syncHeaderSessionUi(null);
+    this._syncNavLinks(initialVehicleId);
 
     this._restoreAuthSession();
     this._startHealthChecks();
 
-    this._log('info', `Gemelo Digital 3D iniciado en modo DEMO sobre unidad #${initialVehicleId} (0 peticiones REST de movimiento).`);
+    this._log('info', `Modo DEMO · Unidad #${initialVehicleId}`);
     this._renderAllUi();
   }
 
   _cacheDom() {
     const ids = [
-      'btnBackPlatform', 'headerVehicleLabel', 'btnModeDemo', 'btnModeReal', 'btnArmToggle',
-      'pillSession', 'pillSessionText', 'pillGuestTimer', 'pillGuestTimerText',
-      'pillApi', 'pillApiText', 'pillRds', 'pillRdsText', 'pillWss', 'pillWssText', 'pillIa', 'pillIaText',
-      'btnEmergencyStop', 'viewerCard', 'twinStage', 'btnResetCamera', 'btnFullscreen',
+      'envBadge', 'headerVehicleLabel', 'twinAppNav', 'twinNavGemelo',
+      'headerUserWrap', 'headerUserRole', 'headerUserName', 'btnLogout',
+      'anonHeaderWrap', 'pillSession', 'pillSessionText', 'btnGemeloHeaderLogin',
+      'pillWss', 'pillWssText', 'pillApi', 'pillApiText', 'pillRds', 'pillRdsText', 'pillIa', 'pillIaText',
+      'guestSessionBanner', 'guestBannerUnit', 'pillGuestTimerText', 'btnGuestFinish',
+      'vehicleSelectWrap', 'vehicleSelect', 'btnReconnectWss',
+      'btnModeDemo', 'btnModeReal', 'btnArmToggle', 'btnEmergencyStop',
+      'anonRealPromptBanner', 'btnGemeloGoLogin', 'realSafetyNotice',
+      'viewerCard', 'twinStage', 'btnResetCamera', 'btnFullscreen', 'btnOpenTwinSettings',
       'badgePoseStatus', 'badgeFps', 'badgeLatency', 'badgeMotionState', 'badgeViewerHealth',
-      'stageSolicitado', 'stageAceptado', 'stageWss', 'stagePose', 'poseCoordsText',
-      'activeModalityBadge', 'inlineSafetyAlert', 'guestExpiredBanner', 'guestExpiredText', 'btnQuickResetPose',
+      'stageSolicitado', 'stageAceptado', 'stageWss', 'stagePose', 'lastEventStamp', 'poseCoordsText',
+      'inlineSafetyAlert', 'guestExpiredBanner', 'guestExpiredText', 'btnQuickResetPose',
       'btnCvStart', 'btnCvStop', 'btnCvCalibrate', 'cvHandMode', 'cvVideo', 'cvCanvas', 'cvStatusText', 'cvGestureText',
       'btnSensorsStart', 'btnSensorsStop', 'btnSensorsCalibrate',
-      'sensorsStatusText', 'sensorsCandidateText', 'sensorsTiltText', 'sensorsYawText',
+      'sensorsStatusText', 'sensorsCandidateText', 'sensorsTiltText', 'sensorsYawText', 'sensorSimDetails',
       'simBeta', 'simBetaVal', 'simGamma', 'simGammaVal', 'simAlpha', 'simAlphaVal',
       'btnSimShakeUp', 'btnSimShakeDown', 'btnSimNeutral',
       'btnVoiceRecord', 'btnVoiceStopRecord', 'voiceProvider', 'voiceWaveCanvas', 'voiceStatusText',
       'voiceFallbackForm', 'voiceFallbackInput', 'btnVoiceTextSend',
       'voiceProposalCard', 'voicePropTranscript', 'voicePropCommand', 'voicePropMeta', 'btnVoiceConfirm', 'btnVoiceCancel',
-      'techPanelOffcanvas', 'anonLoginPrompt', 'btnGemeloGoLogin', 'authSessionSummary', 'authUserBadge', 'authWssStatusText', 'btnLogout',
-      'vehicleSelect', 'btnReconnectWss', 'wssUrlDisplay',
-      'manualJointsSection', 'manualJointsBadge', 'btnResetPosePanel',
+      'modalTwinSettings', 'manualJointsSection', 'manualJointsBadge', 'btnResetPosePanel',
       'jointTurret', 'jointTurretVal', 'jointBoom', 'jointBoomVal', 'jointStick', 'jointStickVal',
       'jointBucket', 'jointBucketVal', 'jointTrackL', 'jointTrackLVal', 'jointTrackR', 'jointTrackRVal',
       'calLinear', 'calLinearVal', 'calTurn', 'calTurnVal', 'calArm', 'calArmVal', 'calPulse', 'calPulseVal',
-      'btnClearConsole', 'eventConsole',
     ];
     for (const id of ids) {
       this.$[id] = document.getElementById(id);
     }
   }
 
-  _syncLoginLinks(vehicleId = null) {
-    if (this.$.btnGemeloGoLogin) {
-      this.$.btnGemeloGoLogin.setAttribute(
+  _syncNavLinks(vehicleId = null) {
+    document.querySelectorAll('#twinAppNav a[data-platform-view]').forEach((link) => {
+      const view = link.dataset.platformView;
+      const includeVehicle = view === 'control' || view === 'monitor' || view === 'user-vehicles' || view === 'admin';
+      link.setAttribute(
         'href',
-        buildPlatformLoginUrl({ returnTo: 'gemelo', vehicleId }),
+        buildPlatformViewUrl({ view, vehicleId: includeVehicle ? vehicleId : null }),
       );
+    });
+    if (this.$.twinNavGemelo) {
+      this.$.twinNavGemelo.setAttribute('href', buildGemeloUrl(vehicleId));
     }
+    const loginHref = buildPlatformLoginUrl({ returnTo: 'gemelo', vehicleId });
+    if (this.$.btnGemeloGoLogin) {
+      this.$.btnGemeloGoLogin.setAttribute('href', loginHref);
+    }
+    if (this.$.btnGemeloHeaderLogin) {
+      this.$.btnGemeloHeaderLogin.setAttribute('href', loginHref);
+    }
+  }
+
+  _syncHeaderSessionUi(user = null) {
+    const rol = user?.rol ? String(user.rol).trim().toUpperCase() : null;
+    const isAuth = Boolean(rol);
+
+    if (this.$.headerUserWrap) {
+      this.$.headerUserWrap.classList.toggle('d-flex', isAuth);
+      this.$.headerUserWrap.classList.toggle('d-none', !isAuth);
+      this.$.headerUserWrap.hidden = !isAuth;
+    }
+    if (this.$.anonHeaderWrap) {
+      this.$.anonHeaderWrap.classList.toggle('d-flex', !isAuth);
+      this.$.anonHeaderWrap.classList.toggle('d-none', isAuth);
+      this.$.anonHeaderWrap.hidden = isAuth;
+    }
+
+    if (isAuth) {
+      if (this.$.headerUserRole) {
+        this.$.headerUserRole.textContent = ROLE_LABELS[rol] || rol;
+        this.$.headerUserRole.className = `badge ${ROLE_BADGE_CLASSES[rol] || 'text-bg-secondary'}`;
+      }
+      if (this.$.headerUserName) {
+        this.$.headerUserName.textContent = user.nombre || user.correo || '';
+      }
+      this.$.anonRealPromptBanner?.classList.add('d-none');
+    } else {
+      if (this.$.headerUserRole) this.$.headerUserRole.textContent = '';
+      if (this.$.headerUserName) this.$.headerUserName.textContent = '';
+      if (this.$.pillSessionText) {
+        this.$.pillSessionText.textContent = formatSessionPillLabel(null);
+      }
+      this.$.vehicleSelectWrap?.classList.add('d-none');
+      this.$.vehicleSelectWrap?.classList.remove('d-flex');
+      this.$.btnReconnectWss?.classList.add('d-none');
+    }
+
+    document.querySelectorAll('#twinAppNav [data-roles]').forEach((el) => {
+      const allowed = String(el.dataset.roles || '')
+        .split(',')
+        .map((r) => r.trim().toUpperCase())
+        .filter(Boolean);
+      const key = rol || 'ANON';
+      el.hidden = !allowed.includes(key);
+    });
   }
 
   _initEngines(initialVehicleId = CONFIG.VEHICLE_ID) {
@@ -288,13 +366,19 @@ class TwinApplication {
     });
 
     this._modality = createModalityController({
-      dispatchCommand: (code, opts) => this._sync.requestCommand(code, opts),
+      dispatchCommand: async (code, opts) => {
+        const res = await this._sync.requestCommand(code, { ...opts, role: auth.getRole() });
+        if (res?.ok && res.mode === TWIN_MODES.DEMO) {
+          const name = MOD_GRUA_12F_CATALOG.find((c) => c.code === Number(code))?.name || `Cód. ${code}`;
+          this._log('info', `DEMO · ${name} (${code})`);
+        }
+        return res;
+      },
       initialModality: MODALITIES.JOYSTICK,
       onStateChange: () => this._renderModalityUi(),
       onLog: (level, msg) => this._log(level, msg),
     });
 
-    // Registrar adaptadores de limpieza para cada modalidad
     this._modality.registerAdapter(MODALITIES.JOYSTICK, {
       stop: () => this._stopJoystickHold(),
     });
@@ -326,7 +410,7 @@ class TwinApplication {
       },
       onError: (err) => {
         this.$.badgeViewerHealth.textContent = `Error WebGL: ${err?.message || 'No disponible'}`;
-        this._log('error', `Error inicializando visor 3D Three.js: ${err?.message || err}`);
+        this._log('error', `Error visor 3D: ${err?.message || err}`);
       },
     });
     this.$.badgeViewerHealth.textContent = 'Modelo 3D activo · 1:64 (0.170 × 0.045 × 0.080 m)';
@@ -334,11 +418,20 @@ class TwinApplication {
 
   _bindHeaderAndGlobalEvents() {
     this.$.btnModeDemo.addEventListener('click', () => {
+      this.$.anonRealPromptBanner?.classList.add('d-none');
+      this._showInlineSafety(null);
       this._sync.setMode(TWIN_MODES.DEMO);
       this._renderAllUi();
     });
 
     this.$.btnModeReal.addEventListener('click', () => {
+      if (!auth.isAuthenticated()) {
+        this.$.anonRealPromptBanner?.classList.remove('d-none');
+        this._log('warn', 'Modo REAL requiere iniciar sesión.');
+        this._renderAllUi();
+        return;
+      }
+      this.$.anonRealPromptBanner?.classList.add('d-none');
       this._sync.setMode(TWIN_MODES.REAL);
       this._renderAllUi();
     });
@@ -359,22 +452,21 @@ class TwinApplication {
     this.$.btnEmergencyStop.addEventListener('click', () => {
       this._stopJoystickHold();
       this._modality.emergencyStop('HEADER_EMERGENCY_STOP');
-      this._log('warn', 'DETENER (12) prioritario ejecutado.');
+      this._log('warn', 'DETENER (12) prioritario');
     });
 
-    // Atajos globales: Espacio y Esc => DETENER (12)
+    // Atajos globales: Espacio y Esc => DETENER (12); Esc permite cerrar el Modal Ajustes 3D
     window.addEventListener('keydown', (e) => {
       const tag = (e.target?.tagName || '').toLowerCase();
       if (tag === 'input' || tag === 'textarea' || tag === 'select') return;
 
       if (e.code === 'Escape') {
-        const offcanvasOpen = this.$.techPanelOffcanvas?.classList.contains('show');
+        const modalOpen = this.$.modalTwinSettings?.classList.contains('show');
         this._stopJoystickHold();
         if (this._sync.mode === TWIN_MODES.REAL && this._sync.armed) {
           this._modality.emergencyStop('SHORTCUT_Escape');
         }
-        // Si el Offcanvas está abierto, NO prevenir Escape para que Bootstrap lo cierre limpiamente
-        if (!offcanvasOpen) {
+        if (!modalOpen) {
           e.preventDefault();
           this._modality.emergencyStop('SHORTCUT_Escape');
         }
@@ -398,6 +490,11 @@ class TwinApplication {
       };
       const code = keyMap[e.code];
       if (code && this._keyboardActiveCode !== code) {
+        const perm = this._sync.isCommandAllowed(code, { role: auth.getRole() });
+        if (!perm.allowed) {
+          this._showInlineSafety(perm.message);
+          return;
+        }
         e.preventDefault();
         this._keyboardActiveCode = code;
         this._startJoystickHold(code);
@@ -436,7 +533,7 @@ class TwinApplication {
         b.classList.toggle('active', b.dataset.cam === 'iso45');
       });
       this._viewer?.resetCameraView();
-      this._log('info', 'Reset visual de cámara aplicado (no afecta al vehículo físico).');
+      this._log('info', 'Reset visual de cámara (solo visor)');
     });
 
     // Pantalla completa del visor 3D
@@ -468,8 +565,21 @@ class TwinApplication {
       }
     });
 
-    this.$.btnBackPlatform?.addEventListener('click', () => {
-      this._performSafeExit('BACK_TO_PLATFORM');
+    // Salida limpia al navegar hacia ./index.html desde cualquier enlace de cabecera o aviso
+    document.querySelectorAll('#twinAppNav a[data-platform-view], #btnGemeloHeaderLogin, #btnGemeloGoLogin').forEach((link) => {
+      link.addEventListener('click', () => {
+        this._performSafeExit('NAV_TO_PLATFORM');
+      });
+    });
+
+    this.$.btnGuestFinish?.addEventListener('click', () => {
+      this._stopGuestCountdown();
+      this._sync.setArmed(false);
+      this._sync.setMode(TWIN_MODES.DEMO);
+      auth.logout();
+      this._clearStoredVehicleId();
+      this._performSafeExit('GUEST_FINISH');
+      window.location.assign('./index.html?view=guest');
     });
 
     window.addEventListener('pagehide', () => {
@@ -513,6 +623,7 @@ class TwinApplication {
 
       if (isHold) {
         const onStart = (ev) => {
+          if (btn.disabled) return;
           ev.preventDefault();
           btn.classList.add('pressing');
           this._startJoystickHold(code);
@@ -530,6 +641,7 @@ class TwinApplication {
         btn.addEventListener('pointerleave', onEnd);
       } else {
         btn.addEventListener('click', () => {
+          if (btn.disabled) return;
           this._modality.dispatchFromModality(MODALITIES.JOYSTICK, code, {
             esEmergencia: code === 12,
           });
@@ -540,16 +652,15 @@ class TwinApplication {
     const resetPoseAction = () => {
       this._motion.resetVisualPose();
       this._syncSlidersFromMotion();
-      this._log('info', 'Pose visual del simulador reiniciada (0 comandos enviados a hardware).');
+      this._log('info', 'Pose visual reiniciada (solo simulador)');
     };
-    this.$.btnQuickResetPose.addEventListener('click', resetPoseAction);
-    this.$.btnResetPosePanel.addEventListener('click', resetPoseAction);
+    this.$.btnQuickResetPose?.addEventListener('click', resetPoseAction);
+    this.$.btnResetPosePanel?.addEventListener('click', resetPoseAction);
   }
 
   _startJoystickHold(code) {
     this._stopJoystickHold();
     this._modality.dispatchFromModality(MODALITIES.JOYSTICK, code);
-    // Refrescar pulso acotado mientras el operador mantiene pulsado (nunca indefinido si suelta)
     this._holdRepeatTimer = setInterval(() => {
       if (this._modality.activeModality !== MODALITIES.JOYSTICK) {
         this._stopJoystickHold();
@@ -608,14 +719,14 @@ class TwinApplication {
     this.$.btnCvCalibrate.addEventListener('click', () => {
       const sample = this._cv.lastHands[0];
       if (!sample) {
-        this._log('warn', '[CV] Muestra una mano abierta frente a la cámara para calibrar.');
+        this._log('warn', '[CV] Muestra una mano abierta para calibrar');
         return;
       }
       this._cv.calibration = createCvCalibration(sample.landmarks, {
         mirrorView: true,
         handedness: sample.handedness,
       });
-      this._log('success', `[CV] Postura neutral calibrada (rollOffset=${Math.round(this._cv.calibration.rollOffsetDeg)}°).`);
+      this._log('success', `[CV] Postura neutral calibrada (${Math.round(this._cv.calibration.rollOffsetDeg)}°)`);
     });
   }
 
@@ -635,7 +746,6 @@ class TwinApplication {
       return evalRes;
     }
 
-    // Paro inmediato por puño cerrado o conflicto
     if (evalRes.immediate && evalRes.physicalCode === 12) {
       if (this._cv.lastDispatchedCode !== 12) {
         this._cv.lastDispatchedCode = 12;
@@ -712,15 +822,14 @@ class TwinApplication {
         const cal = createSensorCalibration(this._sensors.lastOrientationSample);
         if (cal) {
           this._sensors.calibration = cal;
-          this._log('success', '[Sensores] Postura neutral de hardware calibrada.');
+          this._log('success', '[Sensores] Postura neutral calibrada');
           return;
         }
       }
       this._sensors.calibration = { alpha0: 0, beta0: 0, gamma0: 0, screenAngle: 0 };
-      this._log('info', '[Sensores] Calibración neutral restablecida (0°, 0°, 0°).');
+      this._log('info', '[Sensores] Calibración neutral restablecida');
     });
 
-    // Simulador de sensores para pruebas en escritorio sin hardware móvil
     const onSimTiltChange = () => {
       const beta = Number(this.$.simBeta.value);
       const gamma = Number(this.$.simGamma.value);
@@ -866,7 +975,6 @@ class TwinApplication {
       await this._submitVoiceFallbackText(text);
     });
 
-    // Botones obligatorios de Confirmación / Cancelación
     this.$.btnVoiceConfirm.addEventListener('click', async () => {
       const res = await this._modality.confirmVoiceProposal();
       if (res.ok) {
@@ -906,7 +1014,6 @@ class TwinApplication {
     const jwt = auth.getAccessToken();
     const provider = this.$.voiceProvider.value || 'groq';
 
-    // Si hay JWT autenticado, siempre consulta el servicio real POST /voice/interpret
     if (jwt) {
       this.$.voiceStatusText.textContent = `Consultando /voice/interpret (${provider})...`;
       try {
@@ -925,14 +1032,13 @@ class TwinApplication {
       }
     }
 
-    // Sin JWT en modo DEMO: usar intérprete local de prueba manteniendo confirmación explícita obligatoria
     if (this._sync.mode === TWIN_MODES.DEMO) {
       const localProp = interpretLocalDemoPhrase(text);
       this._presentVoiceProposal(localProp, localProp.latencia_ms);
       return;
     }
 
-    this.$.voiceStatusText.textContent = 'Inicia sesión JWT en el Panel Técnico para consultar /voice/interpret en modo REAL.';
+    this.$.voiceStatusText.textContent = 'Inicia sesión desde la cabecera para consultar /voice/interpret en modo REAL.';
   }
 
   _presentVoiceProposal(proposal, clientLatencyMs) {
@@ -943,7 +1049,7 @@ class TwinApplication {
       return;
     }
     this.$.voiceStatusText.textContent = `Propuesta lista (${clientLatencyMs} ms). Confirma explícitamente para ejecutar.`;
-    this._log('info', `[Voz IA] Propuesta ${staged.proposal.codigo} (${staged.proposal.nombre_comando}) en espera de confirmación.`);
+    this._log('info', `[Voz IA] Propuesta ${staged.proposal.codigo} (${staged.proposal.nombre_comando})`);
   }
 
   _drawVoiceWave(dataArray) {
@@ -985,10 +1091,10 @@ class TwinApplication {
   }
 
   // =========================================================================
-  // Panel Técnico (JWT, Vehículo, Probador DEMO, Calibración, Consola)
+  // Ajustes 3D (Modal nativo), Selector de Unidad y Sesión
   // =========================================================================
-  _bindTechPanelEvents() {
-    this.$.btnLogout.addEventListener('click', () => {
+  _bindSettingsAndSessionEvents() {
+    this.$.btnLogout?.addEventListener('click', () => {
       this._stopGuestCountdown();
       this._sync.setArmed(false);
       this._sync.setMode(TWIN_MODES.DEMO);
@@ -996,33 +1102,35 @@ class TwinApplication {
       auth.logout();
       this._clearStoredVehicleId();
       this._replaceUrlVehicle(null);
-      this._syncLoginLinks(null);
       this._sync.setConnectivity({ authenticated: false, wsConnected: false });
-      this._updateSessionPill(null);
-      this._toggleAuthOffcanvasBlocks(false);
-      this.$.guestExpiredBanner.classList.add('d-none');
-      this._log('info', 'Sesión JWT cerrada, modo devuelto a DEMO y WSS desconectado.');
+      this._syncHeaderSessionUi(null);
+      this._syncNavLinks(null);
+      this.$.guestExpiredBanner?.classList.add('d-none');
+      this.$.anonRealPromptBanner?.classList.add('d-none');
+      this.$.realSafetyNotice?.classList.add('d-none');
+      this._showInlineSafety(null);
+      this._log('info', 'Sesión cerrada · Modo DEMO');
       this._renderAllUi();
     });
 
-    this.$.vehicleSelect.addEventListener('change', () => {
+    this.$.vehicleSelect?.addEventListener('change', () => {
       const vid = parsePositiveIntId(this.$.vehicleSelect.value) || 1;
       api.setVehicleId(vid);
       this._sync.setVehicleId(vid);
       this._saveStoredVehicleId(vid);
       this._replaceUrlVehicle(vid);
-      this._syncLoginLinks(vid);
-      this.$.headerVehicleLabel.textContent = `Unidad #${vid} · MOD-GRUA-12F (1:64)`;
-      this.$.wssUrlDisplay.textContent = `WSS: ${maskUrlToken(CONFIG.buildDisplayWssUrl(vid))}`;
+      this._syncNavLinks(vid);
+      const selectedLabel = this.$.vehicleSelect.options[this.$.vehicleSelect.selectedIndex]?.textContent || `Unidad #${vid}`;
+      this.$.headerVehicleLabel.textContent = selectedLabel.replace(/^ID\s*/i, '');
       if (auth.isAuthenticated()) {
         this._loadVehicleCatalog(vid);
         wsService.connect(vid);
       }
     });
 
-    this.$.btnReconnectWss.addEventListener('click', () => {
+    this.$.btnReconnectWss?.addEventListener('click', () => {
       if (!auth.isAuthenticated()) {
-        this._log('warn', 'Inicia sesión JWT primero para conectar WSS autenticado.');
+        this._log('warn', 'Inicia sesión para conectar WSS.');
         return;
       }
       wsService.resetAndReconnect(this._sync.vehicleId);
@@ -1054,51 +1162,34 @@ class TwinApplication {
       this.$.jointBucket,
       this.$.jointTrackL,
       this.$.jointTrackR,
-    ].forEach((input) => input.addEventListener('input', applyManualJoints));
+    ].forEach((input) => input?.addEventListener('input', applyManualJoints));
 
-    // Sliders de calibración del gemelo
+    // Sliders de calibración del gemelo (incluyendo fix #calTurn -> turretSpeedRadPerSec)
     const applyCalibration = () => {
       const cal = this._motion.updateCalibration({
         linearSpeedMps: Number(this.$.calLinear.value),
-        turnTrackSpeedMps: Number(this.$.calTurn.value),
+        turretSpeedRadPerSec: Number(this.$.calTurn.value),
         armSpeedDegPerSec: Number(this.$.calArm.value),
         defaultPulseMs: Number(this.$.calPulse.value),
       });
       this.$.calLinearVal.textContent = cal.linearSpeedMps.toFixed(3);
-      this.$.calTurnVal.textContent = cal.turnTrackSpeedMps.toFixed(3);
+      this.$.calTurnVal.textContent = cal.turretSpeedRadPerSec.toFixed(2);
       this.$.calArmVal.textContent = `${cal.armSpeedDegPerSec}°`;
       this.$.calPulseVal.textContent = String(cal.defaultPulseMs);
     };
     [this.$.calLinear, this.$.calTurn, this.$.calArm, this.$.calPulse].forEach((el) =>
-      el.addEventListener('input', applyCalibration),
+      el?.addEventListener('input', applyCalibration),
     );
-
-    this.$.btnClearConsole.addEventListener('click', () => {
-      this.$.eventConsole.replaceChildren();
-    });
   }
 
   _shortWssStatus(state, detail = '') {
     if (state === 'open') return 'En línea';
-    if (state === 'connecting') return 'Conectando...';
+    if (state === 'connecting') return 'Conectando';
     const text = String(detail || '');
-    if (/soporte|vendida|4403/i.test(text)) return 'Soporte req.';
-    if (/revocad|expirad|4401|4410/i.test(text)) return 'Acceso cerrado';
-    return 'Desconectado';
-  }
-
-  _toggleAuthOffcanvasBlocks(isAuthenticated, user = null) {
-    this.$.anonLoginPrompt?.classList.toggle('d-none', isAuthenticated);
-    this.$.authSessionSummary?.classList.toggle('d-none', !isAuthenticated);
-    if (isAuthenticated && user) {
-      const rol = String(user.rol || 'USER').toUpperCase();
-      this.$.authUserBadge.textContent = `${user.nombre || user.correo || 'Usuario'} · ${rol}`;
-    } else {
-      this.$.authUserBadge.textContent = 'Sin sesión';
-      if (this.$.authWssStatusText) {
-        this.$.authWssStatusText.textContent = 'Sin sesión activa.';
-      }
-    }
+    if (/soporte|vendida|4403/i.test(text)) return 'Soporte';
+    if (/revocad|expirad|4401|4410/i.test(text)) return 'Cerrado';
+    if (/espera|sesión/i.test(text)) return 'En espera';
+    return 'Off';
   }
 
   _bindWsEvents() {
@@ -1106,15 +1197,14 @@ class TwinApplication {
       const connected = state === 'open';
       this._sync.setConnectivity({ wsConnected: connected });
       const shortLabel = this._shortWssStatus(state, detail);
-      const pillTone = connected ? 'ok' : state === 'connecting' || shortLabel === 'Soporte req.' ? 'warn' : 'err';
-      this.$.pillWss.title = `WSS: ${detail || shortLabel}`;
+      const isStandby = !auth.isAuthenticated() || shortLabel === 'En espera' || shortLabel === 'Soporte';
+      const pillTone = connected ? 'ok' : state === 'connecting' || isStandby ? 'warn' : 'err';
+      this.$.pillWss.title = `WSS (${maskUrlToken(CONFIG.buildDisplayWssUrl(this._sync.vehicleId))}): ${detail || shortLabel}`;
       this._setPill(this.$.pillWss, this.$.pillWssText, pillTone, shortLabel);
 
-      if (this.$.authWssStatusText && auth.isAuthenticated()) {
-        this.$.authWssStatusText.textContent = connected
-          ? `WSS en línea · Unidad #${this._sync.vehicleId}`
-          : detail || shortLabel;
-      }
+      const showReconnect = auth.isAuthenticated() && !connected && state !== 'connecting' && shortLabel !== 'Soporte';
+      this.$.btnReconnectWss?.classList.toggle('d-none', !showReconnect);
+
       if (state === 'closed' || state === 'error') {
         if (this._sync.mode === TWIN_MODES.REAL && this._sync.armed) {
           this._sync.handleSafetyDisconnect('WSS_DROPPED');
@@ -1129,18 +1219,27 @@ class TwinApplication {
     wsService.on('message', (payload) => {
       const res = this._sync.handleWsEvent(payload, Date.now());
       if (res.applied) {
-        this._log('success', `WSS aplicado: ${res.evento} · cód. ${res.code} (hist #${res.historyId ?? '—'}).`);
+        this._log('success', `WSS cód. ${res.code} (${res.evento})`);
       }
     });
 
+    wsService.on('comandos_actualizados', (payload) => {
+      if (Number(payload?.id_vehiculo) !== this._sync.vehicleId) return;
+      if (Array.isArray(payload?.comandos)) {
+        this._sync.setCatalog(payload.comandos);
+        this._syncCommandPermissionsUi();
+      } else {
+        this._loadVehicleCatalog(this._sync.vehicleId);
+      }
+      this._log('info', 'Permisos de comandos actualizados');
+    });
+
     wsService.on('authError', ({ code, reason }) => {
-      this._log('error', `WSS rechazado (${code}): ${reason}`);
-      const shortLabel = Number(code) === 4403 ? 'Soporte req.' : 'Acceso cerrado';
+      this._log('error', `WSS (${code}): ${reason}`);
+      const shortLabel = Number(code) === 4403 ? 'Soporte' : 'Cerrado';
       this.$.pillWss.title = `WSS (${code}): ${reason}`;
       this._setPill(this.$.pillWss, this.$.pillWssText, Number(code) === 4403 ? 'warn' : 'err', shortLabel);
-      if (this.$.authWssStatusText) {
-        this.$.authWssStatusText.textContent = reason || `WSS rechazado (${code})`;
-      }
+      this.$.btnReconnectWss?.classList.add('d-none');
       if (auth.getRole() === 'INVITADO') {
         this._handleGuestSessionExpired(reason || 'Tu reserva de invitado finalizó o fue cancelada.');
         return;
@@ -1161,24 +1260,19 @@ class TwinApplication {
     });
   }
 
-  _updateSessionPill(user = null) {
-    const label = formatSessionPillLabel(user);
-    this.$.pillSessionText.textContent = label;
-    this.$.pillSession.classList.remove('ok', 'warn', 'err');
-    if (user?.rol) {
-      this.$.pillSession.classList.add(user.rol === 'INVITADO' ? 'warn' : 'ok');
-    }
-  }
-
   _stopGuestCountdown() {
     if (this._guestCountdownTimer !== null) {
       clearInterval(this._guestCountdownTimer);
       this._guestCountdownTimer = null;
     }
-    this.$.pillGuestTimer?.classList.add('d-none');
+    if (this.$.guestSessionBanner) {
+      this.$.guestSessionBanner.classList.add('d-none');
+      this.$.guestSessionBanner.classList.remove('d-flex');
+      this.$.guestSessionBanner.hidden = true;
+    }
   }
 
-  _startGuestCountdown(guestSession) {
+  _startGuestCountdown(guestSession, unitLabel = '') {
     this._stopGuestCountdown();
     if (!guestSession) return;
     let remainingSec = computeGuestRemainingSeconds(guestSession, Date.now());
@@ -1187,7 +1281,14 @@ class TwinApplication {
       return;
     }
 
-    this.$.pillGuestTimer.classList.remove('d-none');
+    if (this.$.guestSessionBanner) {
+      this.$.guestSessionBanner.hidden = false;
+      this.$.guestSessionBanner.classList.remove('d-none');
+      this.$.guestSessionBanner.classList.add('d-flex');
+    }
+    if (this.$.guestBannerUnit && unitLabel) {
+      this.$.guestBannerUnit.textContent = unitLabel;
+    }
     this.$.pillGuestTimerText.textContent = formatCountdownMMSS(remainingSec);
 
     this._guestCountdownTimer = setInterval(() => {
@@ -1210,8 +1311,8 @@ class TwinApplication {
     auth.clearSession('guest_expired', { notify: false });
     this._clearStoredVehicleId();
     this._sync.setConnectivity({ authenticated: false, wsConnected: false });
-    this._updateSessionPill(null);
-    this._toggleAuthOffcanvasBlocks(false);
+    this._syncHeaderSessionUi(null);
+    this._syncNavLinks(null);
     this.$.guestExpiredText.textContent = `${message} Se desarmó el modo REAL y el simulador volvió a DEMO.`;
     this.$.guestExpiredBanner.classList.remove('d-none');
     this._log('warn', `[Invitado] ${message}`);
@@ -1220,16 +1321,14 @@ class TwinApplication {
 
   async _restoreAuthSession() {
     if (!auth.isAuthenticated()) {
-      this._updateSessionPill(null);
-      this._toggleAuthOffcanvasBlocks(false);
+      this._syncHeaderSessionUi(null);
       return;
     }
     const { valid } = await auth.verifySession();
     if (valid) {
       await this._onAuthenticated(auth.getUser());
     } else {
-      this._updateSessionPill(null);
-      this._toggleAuthOffcanvasBlocks(false);
+      this._syncHeaderSessionUi(null);
     }
   }
 
@@ -1238,14 +1337,10 @@ class TwinApplication {
     const rol = String(user.rol || '').toUpperCase();
     this.$.guestExpiredBanner.classList.add('d-none');
     this._sync.setConnectivity({ authenticated: true });
-    this._updateSessionPill(user);
-    this._toggleAuthOffcanvasBlocks(true, user);
-    if (this.$.authWssStatusText) {
-      this.$.authWssStatusText.textContent = 'Conectando canal WSS y cargando catálogo...';
-    }
-    this._log('success', `Sesión restaurada: ${user.correo || user.nombre || 'OK'} (${rol || 'USER'}).`);
+    this._syncHeaderSessionUi(user);
+    this._log('success', `Sesión ${rol} restaurada`);
 
-    // Flujo dedicado para INVITADO (sessionStorage): conservar sesionInvitado y evitar /api/vehiculos/ (403)
+    // Flujo dedicado para INVITADO (sessionStorage)
     if (rol === 'INVITADO') {
       let ses = auth.getGuestSession();
       if (ses?.id_sesion) {
@@ -1286,20 +1381,22 @@ class TwinApplication {
       opt.textContent = `ID #${targetId} · ${vehName} (EXHIBICIÓN)`;
       this.$.vehicleSelect.appendChild(opt);
       this.$.vehicleSelect.value = String(targetId);
+      this.$.vehicleSelectWrap?.classList.add('d-none');
+      this.$.vehicleSelectWrap?.classList.remove('d-flex');
 
       api.setVehicleId(targetId);
       this._sync.setVehicleId(targetId);
       this._saveStoredVehicleId(targetId);
       this._replaceUrlVehicle(targetId);
-      this.$.headerVehicleLabel.textContent = `Unidad #${targetId} · ${vehName} (Invitado)`;
+      this._syncNavLinks(targetId);
+      this.$.headerVehicleLabel.textContent = `${vehName} (#${targetId})`;
 
       if (ses?.id_sesion) {
-        this._startGuestCountdown(ses);
+        this._startGuestCountdown(ses, `${vehName} (#${targetId})`);
       }
 
       await this._loadVehicleCatalog(targetId);
       wsService.connect(targetId);
-      this.$.wssUrlDisplay.textContent = `WSS: ${maskUrlToken(CONFIG.buildDisplayWssUrl(targetId))}`;
       return;
     }
 
@@ -1313,10 +1410,14 @@ class TwinApplication {
       for (const v of vehicles) {
         const opt = document.createElement('option');
         opt.value = String(v.id_vehiculo);
-        opt.textContent = `ID #${v.id_vehiculo} · ${v.nombre || 'Grúa RC IoT'} (${v.codigo_modelo || 'MOD-GRUA-12F'})`;
+        opt.textContent = `#${v.id_vehiculo} · ${v.nombre || 'Grúa RC IoT'} (${v.codigo_modelo || 'MOD-GRUA-12F'})`;
         this.$.vehicleSelect.appendChild(opt);
       }
     }
+
+    const showUnitSelect = rol === 'ADMIN' || vehicles.length > 1;
+    this.$.vehicleSelectWrap?.classList.toggle('d-none', !showUnitSelect);
+    this.$.vehicleSelectWrap?.classList.toggle('d-flex', showUnitSelect);
 
     const vid = resolveTargetVehicleId({
       search: window.location.search,
@@ -1332,60 +1433,69 @@ class TwinApplication {
     this._sync.setVehicleId(vid);
     this._saveStoredVehicleId(vid);
     this._replaceUrlVehicle(vid);
+    this._syncNavLinks(vid);
 
     const vehObj = vehicles.find((v) => Number(v.id_vehiculo) === vid);
-    const vehName = vehObj?.nombre || 'MOD-GRUA-12F (1:64)';
-    this.$.headerVehicleLabel.textContent = `Unidad #${vid} · ${vehName}`;
+    const vehName = vehObj?.nombre || 'MOD-GRUA-12F';
+    this.$.headerVehicleLabel.textContent = `${vehName} (#${vid})`;
 
     await this._loadVehicleCatalog(vid);
     wsService.connect(vid);
-    this.$.wssUrlDisplay.textContent = `WSS: ${maskUrlToken(CONFIG.buildDisplayWssUrl(vid))}`;
   }
 
   async _loadVehicleCatalog(vid) {
     const res = await api.obtenerComandos(vid);
     if (res.ok && Array.isArray(res.data)) {
       this._sync.setCatalog(res.data);
-      this._log('info', `Catálogo real cargado para unidad #${vid} (${res.data.length} comandos).`);
+      this._log('info', `Catálogo unidad #${vid} (${res.data.length} cmds)`);
     } else {
       this._sync.setCatalog(
         MOD_GRUA_12F_CATALOG.map((c) => ({ id_comando: c.code, codigo_fisico: c.code, nombre: c.name, activo: true })),
       );
     }
+    this._syncCommandPermissionsUi();
   }
 
   _startHealthChecks() {
     const poll = async () => {
-      // 1. Salud API AWS + RDS (/api/health)
       const health = await api.comprobarSaludCompleta();
       this._sync.setConnectivity({ apiOnline: health.aws.ok });
 
+      this.$.pillApi.title = health.aws.ok
+        ? `API AWS En línea · ${health.aws.latencyMs} ms`
+        : `API AWS sin conexión: ${health.aws.error || 'Error'}`;
       this._setPill(
         this.$.pillApi,
         this.$.pillApiText,
         health.aws.ok ? 'ok' : 'err',
-        health.aws.ok ? `En línea (${health.aws.latencyMs} ms)` : 'Sin conexión',
+        health.aws.ok ? `${health.aws.latencyMs}ms` : 'Off',
       );
 
-      // Requisito estricto: si falta diagnóstico de RDS o falla, mostrar exactamente "Sin verificar"
+      // Requisito estricto 5.4: si falta diagnóstico de RDS o falla, mostrar exactamente "Sin verificar"
       if (health.rds.ok) {
+        this.$.pillRds.title = Number.isFinite(health.rds.latencyMs)
+          ? `Amazon RDS En línea · ${health.rds.latencyMs} ms`
+          : 'Amazon RDS En línea';
         this._setPill(
           this.$.pillRds,
           this.$.pillRdsText,
           'ok',
-          Number.isFinite(health.rds.latencyMs) ? `En línea (${health.rds.latencyMs} ms)` : 'En línea',
+          Number.isFinite(health.rds.latencyMs) ? `${health.rds.latencyMs}ms` : 'OK',
         );
       } else {
+        this.$.pillRds.title = 'Amazon RDS: Sin verificar';
         this._setPill(this.$.pillRds, this.$.pillRdsText, 'warn', 'Sin verificar');
       }
 
-      // 2. Salud servicio auxiliar Voz IA (/voice/health)
       const iaHealth = await this._voiceClient.checkHealth();
+      this.$.pillIa.title = iaHealth.online
+        ? `Servicio Voz IA En línea · ${iaHealth.latencyMs} ms`
+        : 'Servicio Voz IA no disponible';
       this._setPill(
         this.$.pillIa,
         this.$.pillIaText,
         iaHealth.online ? 'ok' : 'warn',
-        iaHealth.online ? `En línea (${iaHealth.latencyMs} ms)` : 'No disponible',
+        iaHealth.online ? `${iaHealth.latencyMs}ms` : 'No disp.',
       );
     };
 
@@ -1397,12 +1507,14 @@ class TwinApplication {
   // Renderizado UI seguro (EXCLUSIVAMENTE textContent)
   // =========================================================================
   _setPill(pillEl, textEl, statusClass, text) {
+    if (!pillEl || !textEl) return;
     pillEl.classList.remove('ok', 'warn', 'err');
     if (statusClass) pillEl.classList.add(statusClass);
     textEl.textContent = text;
   }
 
   _showInlineSafety(message) {
+    if (!this.$.inlineSafetyAlert) return;
     if (!message) {
       this.$.inlineSafetyAlert.classList.add('d-none');
       this.$.inlineSafetyAlert.textContent = '';
@@ -1412,10 +1524,39 @@ class TwinApplication {
     this.$.inlineSafetyAlert.classList.remove('d-none');
   }
 
+  _syncCommandPermissionsUi() {
+    const role = auth.getRole();
+    document.querySelectorAll('#pane-joystick .ctrl-btn[data-cmd]').forEach((btn) => {
+      const code = Number(btn.dataset.cmd);
+      if (code === 12) {
+        btn.disabled = false;
+        btn.classList.remove('cmd-disabled-real');
+        btn.removeAttribute('aria-disabled');
+        return;
+      }
+      const perm = this._sync.isCommandAllowed(code, { role });
+      btn.disabled = !perm.allowed;
+      btn.classList.toggle('cmd-disabled-real', !perm.allowed);
+      if (!perm.allowed) {
+        btn.setAttribute('aria-disabled', 'true');
+        btn.title = perm.message;
+      } else {
+        btn.removeAttribute('aria-disabled');
+        if (
+          btn.title === 'Movimiento deshabilitado por el administrador.' ||
+          btn.title === 'Movimiento restringido en modo invitado.'
+        ) {
+          btn.removeAttribute('title');
+        }
+      }
+    });
+  }
+
   _renderAllUi() {
     this._renderSyncUi();
     this._renderModalityUi();
     this._syncSlidersFromMotion();
+    this._syncCommandPermissionsUi();
   }
 
   _renderSyncUi() {
@@ -1432,35 +1573,37 @@ class TwinApplication {
     this.$.btnArmToggle.setAttribute('aria-pressed', String(snap.armed));
     this.$.btnArmToggle.textContent = snap.armed ? 'ARMADO · Desarmar' : 'DESARMADO · Armar';
 
+    this.$.realSafetyNotice?.classList.toggle('d-none', isDemo);
+
     this.$.badgePoseStatus.textContent = snap.poseStatusLabel;
 
-    // Etapas de sincronización visibles
+    // Etapas de sincronización compactas en 1 fila
     const s = snap.syncStage;
     this.$.stageSolicitado.classList.toggle('active', s === SYNC_STAGES.SOLICITADO);
     this.$.stageAceptado.classList.toggle('active', s === SYNC_STAGES.ACEPTADO_HTTP);
     this.$.stageWss.classList.toggle('active', s === SYNC_STAGES.EVENTO_WSS_RECIBIDO);
     this.$.stagePose.classList.toggle('active', s === SYNC_STAGES.POSE_ESTIMADA || s === SYNC_STAGES.DEMO_LOCAL);
     this.$.stagePose.classList.toggle('warn', s === SYNC_STAGES.POSE_DESCONOCIDA);
-    this.$.stagePose.textContent =
-      s === SYNC_STAGES.POSE_DESCONOCIDA
-        ? 'Pose estimada / Desconocida'
-        : 'Pose estimada (sin sensores)';
+    this.$.stagePose.textContent = s === SYNC_STAGES.POSE_DESCONOCIDA ? 'Desconocida' : 'Pose';
 
     // Probador de articulaciones habilitado SOLO en DEMO
-    const jointInputs = this.$.manualJointsSection.querySelectorAll('input[type="range"]');
+    const jointInputs = this.$.manualJointsSection?.querySelectorAll('input[type="range"]') || [];
     jointInputs.forEach((inp) => {
       inp.disabled = !isDemo;
     });
-    this.$.manualJointsBadge.textContent = isDemo ? 'Activo (DEMO)' : 'Bloqueado en REAL';
+    if (this.$.manualJointsBadge) {
+      this.$.manualJointsBadge.textContent = isDemo ? 'Activo (DEMO)' : 'Bloqueado en REAL';
+    }
 
     if (snap.lastSafetyNotice) {
       this._showInlineSafety(snap.lastSafetyNotice);
     }
+
+    this._syncCommandPermissionsUi();
   }
 
   _renderModalityUi() {
     const snap = this._modality.getSnapshot();
-    this.$.activeModalityBadge.textContent = MODALITY_LABELS[snap.activeModality] || snap.activeModality;
 
     document.querySelectorAll('.modality-tab[data-modality]').forEach((tab) => {
       const active = tab.dataset.modality === snap.activeModality;
@@ -1490,7 +1633,9 @@ class TwinApplication {
     const { pose, tracks, activeCode, activeLabel } = snapshot;
     const headingDeg = Math.round((pose.headingRad * 180) / Math.PI);
     this.$.badgeMotionState.textContent = `Estado: ${activeLabel} (${activeCode}) · v=${tracks.v.toFixed(3)} m/s · ω=${tracks.omega.toFixed(2)} rad/s`;
-    this.$.poseCoordsText.textContent = `X: ${pose.x.toFixed(3)} m · Z: ${pose.z.toFixed(3)} m · Rumbo: ${headingDeg}°`;
+    if (this.$.poseCoordsText) {
+      this.$.poseCoordsText.textContent = `X: ${pose.x.toFixed(3)} m · Z: ${pose.z.toFixed(3)} m · Rumbo: ${headingDeg}°`;
+    }
   }
 
   _syncSlidersFromMotion() {
@@ -1509,16 +1654,13 @@ class TwinApplication {
     this.$.jointTrackRVal.textContent = snap.tracks.rightOffsetM.toFixed(2);
   }
 
-  _log(level, message) {
-    const safeMsg = maskUrlToken(String(message || ''));
-    const line = document.createElement('div');
-    line.className = `log-line ${level || 'info'}`;
-    line.textContent = `[${formatTimeStamp()}] ${safeMsg}`;
-    this.$.eventConsole.appendChild(line);
-    while (this.$.eventConsole.childElementCount > 120) {
-      this.$.eventConsole.removeChild(this.$.eventConsole.firstChild);
-    }
-    this.$.eventConsole.scrollTop = this.$.eventConsole.scrollHeight;
+  _log(_level, message) {
+    if (!this.$.lastEventStamp) return;
+    const safeMsg = maskUrlToken(String(message || '')).trim();
+    if (!safeMsg) return;
+    const stamped = `[${formatShortTime()}] ${safeMsg}`;
+    this.$.lastEventStamp.textContent = stamped;
+    this.$.lastEventStamp.title = stamped;
   }
 }
 

@@ -11,14 +11,15 @@ import { api, formatApiError } from './api.js?v=4.3.5';
 import { wsService } from './ws.js?v=4.3.5';
 import { JoystickController } from './joystick.js?v=4.3.7';
 import { UI } from './ui.js?v=4.3.5';
-import { initAdmin, alEntrarAdmin } from './admin.js?v=4.3.8';
+import { initAdmin, alEntrarAdmin } from './admin.js?v=5.4.3';
 import { initUserVehicles, cargarMisVehiculosModulo } from './user_vehicles.js?v=4.3.8';
 import {
   buildPostLoginRedirectUrl,
+  parsePlatformViewTarget,
   parsePositiveIntId,
   parseReturnToTarget,
   SELECTED_VEHICLE_STORAGE_KEY,
-} from '../../js/session-nav.js';
+} from '../../js/session-nav.js?v=5.4.3';
 import {
   initGuestModule,
   cargarCatalogoInvitado,
@@ -40,6 +41,21 @@ let pendingReturnVehicleId =
   typeof window !== 'undefined'
     ? parsePositiveIntId(new URLSearchParams(window.location.search).get('vehiculo'))
     : null;
+let pendingInitialViewSearch = typeof window !== 'undefined' ? window.location.search : '';
+
+function consumePendingInitialView(role = 'ANON') {
+  if (!pendingInitialViewSearch) return null;
+  const target = parsePlatformViewTarget(pendingInitialViewSearch, role);
+  pendingInitialViewSearch = '';
+  if (target && !pendingReturnToGemelo && typeof window !== 'undefined') {
+    try {
+      window.history.replaceState(null, '', './index.html');
+    } catch (_) {
+      // history.replaceState no disponible
+    }
+  }
+  return target;
+}
 
 const getEl = (id) => document.getElementById(id);
 const MONITOREO_MAX_REGISTROS = 10;
@@ -79,7 +95,7 @@ function syncGemeloLinks(vehicleId = null) {
     Number.isInteger(id) && id > 0
       ? `./gemelo.html?vehiculo=${encodeURIComponent(String(id))}`
       : './gemelo.html';
-  ['navBtnGemelo', 'btnMandoOpenGemelo', 'btnMandoDesktopGemelo'].forEach((elId) => {
+  ['btnMandoOpenGemelo', 'btnMandoDesktopGemelo', 'btnUserWorkspaceGemelo'].forEach((elId) => {
     const el = getEl(elId);
     if (el) el.setAttribute('href', href);
   });
@@ -1328,6 +1344,16 @@ async function entrarAVista(vista) {
     vistaActual = 'auth';
     actualizarNavPills('auth');
     UI.setView('auth');
+    const noticeBox = getEl('returnToGemeloNotice');
+    const noticeTxt = getEl('returnToGemeloNoticeText');
+    if (noticeBox) {
+      noticeBox.hidden = !pendingReturnToGemelo;
+      if (noticeTxt && pendingReturnToGemelo) {
+        noticeTxt.textContent = pendingReturnVehicleId
+          ? `Inicia sesión para continuar en el Gemelo Digital 3D (Unidad #${pendingReturnVehicleId}).`
+          : 'Inicia sesión para continuar en el Gemelo Digital 3D.';
+      }
+    }
     if (typeof requestAnimationFrame === 'function') {
       requestAnimationFrame(() => reRenderGoogleButton?.(true));
     }
@@ -1423,11 +1449,12 @@ function salirDeMonitor() {
     return;
   }
   if (esUnidadBloqueadaParaAdmin(STATE.vehicleInfo)) {
-    UI.showToast(
-      'Unidad vendida — requiere soporte temporal del propietario para control físico. Puedes abrir el Gemelo 3D en modo DEMO.',
-      'warning'
-    );
-    if (vistaActual !== 'monitor' && vistaActual !== 'admin') {
+    const aviso =
+      'Unidad vendida — requiere autorización temporal de soporte del propietario para Mando 2D físico. Puedes simularla en Gemelo 3D (Modo DEMO).';
+    UI.showToast(aviso, 'warning');
+    if (vistaActual === 'admin') {
+      entrarAMonitor().then(() => mostrarAvisoMonitoreo(aviso));
+    } else if (vistaActual !== 'monitor') {
       entrarAVista('admin');
     }
     return;
@@ -1488,6 +1515,11 @@ async function aplicarEstadoAutenticacion(session, reason = 'boot') {
     if (reason === 'expired') {
       UI.showToast('Tu sesión expiró o fue revocada. Inicia sesión nuevamente.', 'warning');
     }
+    const requestedAnonView = consumePendingInitialView('ANON');
+    if (requestedAnonView === 'guest' && reason !== 'logout') {
+      await entrarAVista('guest');
+      return;
+    }
     if (vistaActual !== 'guest' || reason === 'logout') {
       await entrarAVista('auth');
     }
@@ -1545,6 +1577,10 @@ async function aplicarEstadoAutenticacion(session, reason = 'boot') {
         return;
       }
     }
+    const requestedAdminView = consumePendingInitialView('ADMIN');
+    if (requestedAdminView && requestedAdminView !== 'admin') {
+      await entrarAVista(requestedAdminView);
+    }
     return;
   }
 
@@ -1576,6 +1612,10 @@ async function aplicarEstadoAutenticacion(session, reason = 'boot') {
         return;
       }
     }
+    const requestedUserView = consumePendingInitialView('USUARIO');
+    if (requestedUserView && requestedUserView !== 'user-vehicles') {
+      await entrarAVista(requestedUserView);
+    }
     return;
   }
 
@@ -1603,13 +1643,15 @@ async function aplicarEstadoAutenticacion(session, reason = 'boot') {
         : { id_vehiculo: ses.id_vehiculo, nombre: ses.vehiculo_nombre || `Exhibición #${ses.id_vehiculo}` };
       iniciarTemporizadorInvitado({ ...ses, vehiculo_nombre: vehObj.nombre });
       await seleccionarVehiculoActivo(vehObj);
-      await entrarAVista('control');
+      const requestedGuestView = consumePendingInitialView('INVITADO');
+      await entrarAVista(requestedGuestView || 'control');
     } else {
       // Invitado autenticado (ej. invitado@test.local) aún sin reserva -> abrir Catálogo de Exhibición
       detenerTemporizadorInvitado();
       STATE.vehicleId = null;
       STATE.vehicleInfo = null;
       wsService.disconnect('Selecciona una unidad en exhibición');
+      consumePendingInitialView('INVITADO');
       await entrarAVista('guest');
     }
   }
@@ -2568,6 +2610,11 @@ async function boot() {
         const cmdRes = await api.obtenerComandos(idVehiculo);
         if (cmdRes.ok) reconstruirMapaComandos(cmdRes.data);
       }
+    },
+    onSelectVehiculo: async (vehiculo) => {
+      await seleccionarVehiculoActivo(vehiculo, {
+        conectarWss: !esUnidadBloqueadaParaAdmin(vehiculo),
+      });
     },
   });
 

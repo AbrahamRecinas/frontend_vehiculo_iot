@@ -4,10 +4,12 @@ import assert from 'node:assert/strict';
 import {
   buildGemeloUrl,
   buildPlatformLoginUrl,
+  buildPlatformViewUrl,
   buildPostLoginRedirectUrl,
   computeGuestRemainingSeconds,
   formatCountdownMMSS,
   formatSessionPillLabel,
+  parsePlatformViewTarget,
   parsePositiveIntId,
   parseReturnToTarget,
   resolveTargetVehicleId,
@@ -182,4 +184,36 @@ test('P1: buildPlatformLoginUrl y buildPostLoginRedirectUrl construyen rutas rel
   assert.equal(buildPostLoginRedirectUrl({ search: '?returnTo=gemelo', vehicleId: 3 }), './gemelo.html?vehiculo=3');
   assert.equal(buildPostLoginRedirectUrl({ search: '?returnTo=gemelo' }), './gemelo.html');
   assert.equal(buildPostLoginRedirectUrl({ search: '?vehiculo=3' }), null);
+});
+
+test('U1: parsePlatformViewTarget aplica lista blanca estricta por rol y normaliza mando -> control', () => {
+  assert.equal(parsePlatformViewTarget('?view=guest', null), 'guest');
+  assert.equal(parsePlatformViewTarget('?view=auth', 'ANON'), 'auth');
+  assert.equal(parsePlatformViewTarget('?view=admin', 'ANON'), null);
+  assert.equal(parsePlatformViewTarget('?view=monitor', 'ANON'), null);
+
+  assert.equal(parsePlatformViewTarget('?view=admin', 'ADMIN'), 'admin');
+  assert.equal(parsePlatformViewTarget('?view=monitor', 'ADMIN'), 'monitor');
+  assert.equal(parsePlatformViewTarget('?view=mando', 'ADMIN'), 'control');
+  assert.equal(parsePlatformViewTarget('?view=user-vehicles', 'ADMIN'), null);
+
+  assert.equal(parsePlatformViewTarget('?view=user-vehicles', 'USUARIO'), 'user-vehicles');
+  assert.equal(parsePlatformViewTarget('?view=control', 'USUARIO'), 'control');
+  assert.equal(parsePlatformViewTarget('?view=monitor', 'USUARIO'), 'monitor');
+  assert.equal(parsePlatformViewTarget('?view=admin', 'USUARIO'), null);
+
+  assert.equal(parsePlatformViewTarget('?view=guest', 'INVITADO'), 'guest');
+  assert.equal(parsePlatformViewTarget('?view=control', 'INVITADO'), 'control');
+  assert.equal(parsePlatformViewTarget('?view=monitor', 'INVITADO'), null);
+
+  assert.equal(parsePlatformViewTarget('?view=https://evil.com', 'ADMIN'), null);
+  assert.equal(parsePlatformViewTarget('?view=../secret', 'USUARIO'), null);
+});
+
+test('U1: buildPlatformViewUrl genera exclusivamente rutas relativas seguras', () => {
+  assert.equal(buildPlatformViewUrl({ view: 'monitor', vehicleId: 1 }), './index.html?view=monitor&vehiculo=1');
+  assert.equal(buildPlatformViewUrl({ view: 'mando', vehicleId: 2 }), './index.html?view=control&vehiculo=2');
+  assert.equal(buildPlatformViewUrl({ view: 'guest' }), './index.html?view=guest');
+  assert.equal(buildPlatformViewUrl({ view: 'invalida' }), './index.html');
+  assert.ok(!buildPlatformViewUrl({ view: 'monitor', vehicleId: 1 }).startsWith('/'));
 });

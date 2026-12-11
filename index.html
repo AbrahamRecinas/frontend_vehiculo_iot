@@ -37,8 +37,8 @@
   />
 
   <!-- Estilos propios Mobile First -->
-  <link rel="stylesheet" href="./assets/css/style.css?v=5.4.2" />
-  <link rel="stylesheet" href="./assets/css/mobile.css?v=5.4.2" />
+  <link rel="stylesheet" href="./assets/css/style.css?v=5.4.3" />
+  <link rel="stylesheet" href="./assets/css/mobile.css?v=5.4.3" />
 </head>
 <body data-view="auth">
   <div class="app-wrapper d-flex flex-column h-100">
@@ -83,9 +83,9 @@
               </button>
             </li>
             <li class="nav-item" role="presentation" data-roles="ADMIN,USUARIO,INVITADO" hidden>
-              <button type="button" class="nav-link app-nav-link" id="navBtnControl" data-view-switch="control" role="tab" aria-selected="false" title="Mando Clásico (4.1) · Joystick táctil, temporizados y rutinas">
+              <button type="button" class="nav-link app-nav-link" id="navBtnControl" data-view-switch="control" role="tab" aria-selected="false" title="Mando Clásico 2D (4.1) · Joystick circular, temporizados y rutinas">
                 <i class="bi bi-controller" aria-hidden="true"></i>
-                <span>Control</span>
+                <span>Mando 2D</span>
               </button>
             </li>
             <li class="nav-item" role="presentation" data-roles="ADMIN,USUARIO" hidden>
@@ -93,12 +93,6 @@
                 <i class="bi bi-activity" aria-hidden="true"></i>
                 <span>Monitoreo</span>
               </button>
-            </li>
-            <li class="nav-item" role="presentation" data-roles="ANON,ADMIN,USUARIO,INVITADO">
-              <a class="nav-link app-nav-link" id="navBtnGemelo" href="./gemelo.html" title="Gemelo Digital 3D · 4 Modalidades (5.4)">
-                <i class="bi bi-badge-3d" aria-hidden="true"></i>
-                <span>Gemelo 3D</span>
-              </a>
             </li>
           </ul>
         </nav>
@@ -257,6 +251,11 @@
                     </button>
                   </div>
 
+                  <div class="alert alert-info py-2 px-3 small mb-2" id="returnToGemeloNotice" role="status" hidden>
+                    <i class="bi bi-badge-3d me-1" aria-hidden="true"></i>
+                    <span id="returnToGemeloNoticeText">Inicia sesión para continuar en el Gemelo Digital 3D.</span>
+                  </div>
+
                   <div class="alert alert-danger py-2 small" id="loginErrorBox" role="alert" hidden></div>
 
                   <form id="formLogin" novalidate>
@@ -391,8 +390,11 @@
                 </div>
                 <div class="d-flex flex-wrap align-items-center gap-2 uv-focus-actions">
                   <button type="button" id="btnUserWorkspaceControl" class="btn btn-sm btn-primary">
-                    <i class="bi bi-controller me-1" aria-hidden="true"></i>Controlar
+                    <i class="bi bi-controller me-1" aria-hidden="true"></i>Mando 2D
                   </button>
+                  <a id="btnUserWorkspaceGemelo" href="./gemelo.html" class="btn btn-sm btn-outline-info">
+                    <i class="bi bi-badge-3d me-1" aria-hidden="true"></i>Gemelo 3D
+                  </a>
                   <button type="button" id="btnUserWorkspaceMonitor" class="btn btn-sm btn-outline-info">
                     <i class="bi bi-activity me-1" aria-hidden="true"></i>Monitoreo
                   </button>
@@ -1898,6 +1900,6 @@
   ></script>
 
   <!-- JavaScript Modular Principal -->
-  <script type="module" src="./assets/js/app.js?v=5.4.2"></script>
+  <script type="module" src="./assets/js/app.js?v=5.4.3"></script>
 </body>
 </html>
