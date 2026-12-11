@@ -2771,18 +2771,6 @@ select.form-select {
   border-top: 1px solid rgba(255, 255, 255, 0.08);
 }
 
-.auth-gemelo-btn {
-  border-color: rgba(148, 163, 184, 0.42);
-  color: #e2e8f0;
-  background: rgba(15, 23, 42, 0.72);
-}
-
-.auth-gemelo-btn:hover {
-  border-color: rgba(56, 189, 248, 0.65);
-  background: rgba(56, 189, 248, 0.14);
-  color: #f8fafc;
-}
-
 .kpi-card {
   display: flex;
   flex-direction: column;
