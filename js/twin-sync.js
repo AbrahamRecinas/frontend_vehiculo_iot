@@ -141,14 +141,64 @@ export class TwinSyncController {
     for (const item of items || []) {
       const code = Number(item.codigo_fisico ?? item.codigo ?? item.id_comando);
       if (!Number.isInteger(code) || code < 1) continue;
+      const dur = item.duracion_ms ? Number(item.duracion_ms) : null;
+      const esBase = dur === null || dur === 0;
+      const existing = this._catalogMap.get(code);
+      if (existing && existing.esBase && !esBase) {
+        continue;
+      }
+      const activo =
+        code === STOP_CODE
+          ? true
+          : item.activo !== false &&
+            item.activo !== 0 &&
+            item.activo !== '0' &&
+            item.capacidad_activa !== false &&
+            item.capacidad_activa !== 0 &&
+            item.base_activa !== false &&
+            item.base_activa !== 0;
+      const permitidoInvitado =
+        code === STOP_CODE
+          ? true
+          : item.permitido_invitado === undefined
+            ? true
+            : item.permitido_invitado === 1 ||
+              item.permitido_invitado === true ||
+              item.permitido_invitado === '1';
+
       this._catalogMap.set(code, {
         id_comando: Number(item.id_comando ?? code),
         codigo_fisico: code,
         nombre: String(item.nombre || `Comando ${code}`),
-        activo: item.activo !== false && item.activo !== 0,
-        duracion_ms: item.duracion_ms ? Number(item.duracion_ms) : null,
+        activo,
+        permitido_invitado: permitidoInvitado,
+        duracion_ms: dur,
+        esBase,
       });
     }
+  }
+
+  isCommandAllowed(codigoFisico, { role = null } = {}) {
+    const code = Number(codigoFisico);
+    if (code === STOP_CODE || this._mode === TWIN_MODES.DEMO) {
+      return { allowed: true, reason: null, message: null };
+    }
+    const entry = this._catalogMap.get(code);
+    if (entry && !entry.activo) {
+      return {
+        allowed: false,
+        reason: 'COMANDO_INACTIVO',
+        message: 'Movimiento deshabilitado por el administrador.',
+      };
+    }
+    if (String(role || '').trim().toUpperCase() === 'INVITADO' && entry && !entry.permitido_invitado) {
+      return {
+        allowed: false,
+        reason: 'GUEST_RESTRICTED',
+        message: 'Movimiento restringido en modo invitado.',
+      };
+    }
+    return { allowed: true, reason: null, message: null };
   }
 
   resolveCommandId(codigoFisico, explicitIdComando = null) {
@@ -311,6 +361,20 @@ export class TwinSyncController {
         message: 'Requiere API AWS y WSS en línea para despachar comandos en modo REAL.',
         restCalled: false,
       };
+    }
+
+    if (!isEmergencyStop) {
+      const perm = this.isCommandAllowed(code, { role: opts.role });
+      if (!perm.allowed) {
+        this._syncStage = SYNC_STAGES.RECHAZADO;
+        this._emit();
+        return {
+          ok: false,
+          reason: perm.reason,
+          message: perm.message,
+          restCalled: false,
+        };
+      }
     }
 
     if (typeof this._sendRestMovement !== 'function') {

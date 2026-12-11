@@ -8,15 +8,15 @@ Desarrollado por **Abraham Falcon Recinas · CONTROL + Gemelo Digital IoT (5.4) 
 
 ## 1. Arquitectura Multipágina y Flujo de Sesión (`index.html` ↔ `gemelo.html`)
 
-La aplicación conserva íntegra la plataforma SPA B2B2C original en `./index.html` (Login, Registro, Google Sign-In, Exhibición, Mis Vehículos, Administración, Control 4.1 y Monitoreo) e integra al **Gemelo Digital 3D + 4 Modalidades** en `./gemelo.html` como extensión sincronizada.
+La aplicación unifica la experiencia visual y de navegación entre `./index.html` (Login, Registro, Google Sign-In, Exhibición, Mis Vehículos, Administración, Mando 2D 4.1 y Monitoreo) y **`./gemelo.html`** (Gemelo Digital 3D + 4 Modalidades 5.4), compartiendo la misma cabecera `.app-header` con pestañas `#appNav` dinámicas por rol, barra compacta de 4 semáforos (`WSS | AWS | RDS | IA`) y modal nativo **Ajustes 3D (`#modalTwinSettings`)**.
 
 ```mermaid
 flowchart LR
     IDX["./index.html\nPlataforma SPA original\n(app.js + ui.js + admin.js + guest.js)"]
     GEM["./gemelo.html\nGemelo Digital 3D (Three.js PBR)\n+ 4 Modalidades (twin-app.js)"]
 
-    IDX -->|"#navBtnGemelo / #btnAuthGemeloDemo /\n#btnMandoOpenGemelo / #btnMandoDesktopGemelo\n./gemelo.html?vehiculo={id}"| GEM
-    GEM -->|"#btnBackPlatform (← Plataforma)\nParo limpio + detener cámara/sensores/mic + WSS off"| IDX
+    IDX -->|"#navBtnGemelo / #btnAuthGemeloDemo /\n#btnUserWorkspaceGemelo / #btnMandoOpenGemelo\n./gemelo.html?vehiculo={id}"| GEM
+    GEM -->|"#twinAppNav (./index.html?view=admin|user-vehicles|control|monitor|guest|auth)\nParo limpio + detener cámara/sensores/mic + WSS off"| IDX
 
     STORE[("Storage compartido\niot_jwt_session_v43\niot_selected_vehicle_id")]
     IDX <--> STORE
@@ -39,10 +39,10 @@ flowchart LR
 
 | Rol | Al entrar a `./index.html` | Enlaces a `./gemelo.html` | Al entrar a `./gemelo.html` |
 | --- | --- | --- | --- |
-| **`ANON`** | Ve `#authView` (Login, Google, Exhibición) | `#navBtnGemelo` y `#btnAuthGemeloDemo` | Muestra `Visitante (DEMO)`, unidad `#1` en `DEMO` (0 peticiones REST); login opcional en Panel técnico |
-| **`ADMIN`** | Entra a `#adminView` y recuerda `iot_selected_vehicle_id` | `#navBtnGemelo` + mando 4.1 (`?vehiculo=<id>`) | Restaura JWT de `localStorage`, carga catálogo y conecta WSS manteniendo `DEMO` (debe armar `REAL` manualmente) |
-| **`USUARIO`** | Entra a `#userVehiclesView` y recuerda `iot_selected_vehicle_id` | `#navBtnGemelo` + mando 4.1 (`?vehiculo=<id>`) | Restaura JWT de `localStorage`, carga sus unidades y conecta WSS manteniendo `DEMO` (`REAL` desarmado) |
-| **`INVITADO`** | Restaura reserva (`#mandoView` o `#guestView`) | `#navBtnGemelo` + mando 4.1 (`?vehiculo=<id>`) | Conserva `sesionInvitado` de `sessionStorage`, evita `/api/vehiculos/`, muestra reloj regresivo y al expirar desarma `REAL` con enlace a `./index.html` |
+| **`ANON`** | Ve `#authView` (con aviso contextual si llega por `?returnTo=gemelo`) o `#guestView` (`?view=guest`) | `#navBtnGemelo` y `#btnAuthGemeloDemo` | Cabecera con pestañas `Iniciar Sesión`, `Exhibición`, `Gemelo 3D` (activo); unidad `#1` en `DEMO` (`0` POST); pulsar `REAL` mantiene `DEMO` y ofrece enlace guiado al login |
+| **`ADMIN`** | Entra a `#adminView` (o vista `?view=monitor|control`) y sincroniza `#adminVehiculoSelect` con `iot_selected_vehicle_id` | `#navBtnGemelo` + mando 2D (`?vehiculo=<id>`) | Mismas pestañas (`Administración`, `Mando 2D`, `Monitoreo`, `Gemelo 3D` activo), selector de unidad, catálogo/permisos en vivo y `DEMO` por defecto |
+| **`USUARIO`** | Entra a `#userVehiclesView` (o vista `?view=monitor|control`) con acceso directo `#btnUserWorkspaceGemelo` | `#navBtnGemelo`, `#btnUserWorkspaceGemelo` y `#mandoView` | Mismas pestañas (`Mis Vehículos`, `Mando 2D`, `Monitoreo`, `Gemelo 3D` activo), permisos en tiempo real en `REAL` y `DEMO` libre |
+| **`INVITADO`** | Restaura reserva (`#mandoView` o `#guestView`) | `#navBtnGemelo` y `#mandoView` | Conserva `sesionInvitado` de `sessionStorage`, muestra `#guestSessionBanner` con cronómetro y botón `Finalizar prueba`, aplica restricciones de invitado en `REAL` y vuelve a `./index.html?view=guest` al finalizar |
 
 ### URLs en GitHub Pages (exclusivamente rutas relativas)
 - **Plataforma principal (SPA):** `./index.html`
@@ -204,13 +204,13 @@ Valida cinemática diferencial, límites sin penetración del suelo, auto-detenc
 
 ### B. Pruebas en Modo `DEMO` (predeterminado, 0 peticiones REST)
 1. Abrir la app (localmente con `python -m http.server 5500` o en GitHub Pages).
-2. Confirmar modo `DEMO` activo y probar las 4 modalidades (Joystick, Visión con MediaPipe, Sensores o su simulador de escritorio, y Voz IA verificando que aparezca la tarjeta **Confirmación explícita obligatoria**).
-3. Abrir **Panel técnico** para probar individualmente los 6 ejes en el **Probador de articulaciones** (bloqueado automáticamente en `REAL`) y ajustar velocidades/pulsos en **Calibración del Gemelo 3D**.
+2. Confirmar modo `DEMO` activo y probar las 4 modalidades (Joystick, Visión con MediaPipe, Sensores o su simulador plegable de escritorio, y Voz IA verificando la tarjeta **Confirmación explícita obligatoria**).
+3. Abrir el modal **Ajustes 3D** (`#btnOpenTwinSettings`) desde la barra del visor para probar individualmente los 6 ejes en **Articulaciones individuales** (bloqueado automáticamente en `REAL`) y ajustar velocidades/pulsos (incluyendo `Vel. torreta rad/s`) en **Calibración cinemática**.
 4. Verificar que **Restablecer vista (solo cámara)** mueve únicamente la cámara 3D y nunca envía comandos.
 
 ### C. Validación WSS externa con Postman (sin hardware físico conectado)
-1. Iniciar sesión en **Panel técnico** (`POST /api/auth/login`) y confirmar pastillas `API AWS`, `RDS`, `WSS` e `IA` en línea.
-2. Cambiar el interruptor a **REAL** y presionar **Armar**.
+1. Iniciar sesión mediante el login único de `./index.html` (o pulsar `Ingresar` / `REAL` en `gemelo.html` para el flujo guiado `?returnTo=gemelo`) y confirmar los 4 semáforos `WSS`, `AWS`, `RDS` e `IA` en línea.
+2. Cambiar el interruptor a **REAL** (verificando el aviso automático de seguridad física `#realSafetyNotice`) y presionar **Armar**.
 3. Desde Postman (con el mismo JWT Bearer) enviar:
    - `POST https://grua-abraham.duckdns.org/api/vehiculos/1/movimiento`
    - Body JSON: `{"id_comando": 1, "es_emergencia": false}`

@@ -282,6 +282,9 @@ export class TwinMotionEngine {
     }
     if (Number.isFinite(Number(patch.turretSpeedRadPerSec))) {
       next.turretSpeedRadPerSec = clamp(Number(patch.turretSpeedRadPerSec), 0.2, 4.5);
+      if (!Number.isFinite(Number(patch.turnTrackSpeedMps))) {
+        next.turnTrackSpeedMps = clamp((next.turretSpeedRadPerSec / 1.35) * 0.024, 0.008, 0.12);
+      }
     }
     if (Number.isFinite(Number(patch.diagonalRatio))) {
       next.diagonalRatio = clamp(Number(patch.diagonalRatio), 0.1, 0.85);

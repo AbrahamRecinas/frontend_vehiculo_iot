@@ -230,3 +230,29 @@ test('Probador manual de articulaciones solo permitido en modo DEMO', () => {
   assert.equal(allowed.snapshot.joints.turretDeg, 45);
   assert.ok(Math.abs(allowed.snapshot.joints.turretRad - (45 * Math.PI) / 180) < 1e-6);
 });
+
+test('U2: updateCalibration({ turretSpeedRadPerSec }) ajusta la velocidad angular de turret_pivot en 3/4 sin mover chasis ni orugas', () => {
+  const slowEngine = createTwinMotionEngine();
+  slowEngine.updateCalibration({ turretSpeedRadPerSec: 0.8 });
+  slowEngine.applyCommand(3, { durationMs: 800 });
+  const slowSnap = slowEngine.step(0.05);
+
+  const fastEngine = createTwinMotionEngine();
+  fastEngine.updateCalibration({ turretSpeedRadPerSec: 2.4 });
+  fastEngine.applyCommand(3, { durationMs: 800 });
+  const fastSnap = fastEngine.step(0.05);
+
+  assert.ok(Math.abs(slowSnap.joints.turretRad + 0.04) < 1e-6);
+  assert.ok(Math.abs(fastSnap.joints.turretRad + 0.12) < 1e-6);
+  assert.ok(Math.abs(fastSnap.joints.turretRad) > Math.abs(slowSnap.joints.turretRad) * 2.5);
+  assert.equal(fastSnap.pose.x, 0);
+  assert.equal(fastSnap.pose.z, 0);
+  assert.equal(fastSnap.pose.headingRad, 0);
+  assert.equal(fastSnap.tracks.leftOffsetM, 0);
+  assert.equal(fastSnap.tracks.rightOffsetM, 0);
+
+  fastEngine.resetVisualPose();
+  fastEngine.applyCommand(4, { durationMs: 800 });
+  const leftSnap = fastEngine.step(0.05);
+  assert.ok(Math.abs(leftSnap.joints.turretRad - 0.12) < 1e-6);
+});

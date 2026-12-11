@@ -6,6 +6,50 @@
 
 export const SELECTED_VEHICLE_STORAGE_KEY = 'iot_selected_vehicle_id';
 
+export const ALLOWED_PLATFORM_VIEWS = Object.freeze({
+  ANON: Object.freeze(['auth', 'guest']),
+  ADMIN: Object.freeze(['admin', 'control', 'monitor']),
+  USUARIO: Object.freeze(['user-vehicles', 'control', 'monitor']),
+  INVITADO: Object.freeze(['guest', 'control']),
+});
+
+const ALL_VALID_PLATFORM_VIEWS = new Set(['auth', 'guest', 'user-vehicles', 'control', 'monitor', 'admin']);
+
+/**
+ * Valida con lista blanca estricta por rol el parámetro ?view= al navegar hacia ./index.html.
+ * Normaliza 'mando' -> 'control' y rechaza valores externos o no autorizados para el rol.
+ */
+export function parsePlatformViewTarget(search = '', role = null) {
+  try {
+    const query = String(search || '').replace(/^\?/, '');
+    if (!query) return null;
+    const params = new URLSearchParams(query);
+    let raw = String(params.get('view') || '').trim().toLowerCase();
+    if (!raw) return null;
+    if (raw === 'mando') raw = 'control';
+    const roleKey = String(role || 'ANON').trim().toUpperCase();
+    const allowed = ALLOWED_PLATFORM_VIEWS[roleKey] || ALLOWED_PLATFORM_VIEWS.ANON;
+    return allowed.includes(raw) ? raw : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Construye una URL relativa segura hacia una vista de ./index.html (compatible con GitHub Pages).
+ */
+export function buildPlatformViewUrl({ view = null, vehicleId = null } = {}) {
+  let normalizedView = String(view || '').trim().toLowerCase();
+  if (normalizedView === 'mando') normalizedView = 'control';
+  const safeView = ALL_VALID_PLATFORM_VIEWS.has(normalizedView) ? normalizedView : null;
+  const validId = parsePositiveIntId(vehicleId);
+  const params = new URLSearchParams();
+  if (safeView) params.set('view', safeView);
+  if (validId) params.set('vehiculo', String(validId));
+  const qs = params.toString();
+  return qs ? `./index.html?${qs}` : './index.html';
+}
+
 /**
  * Valida y convierte un identificador crudo en entero positivo, o null si no es válido.
  */

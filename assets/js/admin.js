@@ -57,6 +57,7 @@ const ESTADO = {
 
 let onOperarVehiculoCallback = null;
 let onCommandsChangedCallback = null;
+let onSelectVehiculoCallback = null;
 let accionPendiente = null;
 let generacionPasos = 0;
 
@@ -1868,9 +1869,10 @@ export async function alEntrarAdmin() {
   ]);
 }
 
-export function initAdmin({ onOperarVehiculo, onCommandsChanged } = {}) {
+export function initAdmin({ onOperarVehiculo, onCommandsChanged, onSelectVehiculo } = {}) {
   onOperarVehiculoCallback = onOperarVehiculo || null;
   onCommandsChangedCallback = onCommandsChanged || null;
+  onSelectVehiculoCallback = onSelectVehiculo || null;
 
   $('adminView')?.addEventListener('click', (e) => {
     const btn = e.target.closest('button[data-accion]');
@@ -1897,6 +1899,10 @@ export function initAdmin({ onOperarVehiculo, onCommandsChanged } = {}) {
   $('adminVehiculoSelect')?.addEventListener('change', (e) => {
     ESTADO.vehiculoId = Number(e.target.value) || null;
     cargarDatosVehiculo();
+    const veh = ESTADO.vehiculos.find((x) => Number(x.id_vehiculo) === Number(ESTADO.vehiculoId));
+    if (veh && onSelectVehiculoCallback) {
+      onSelectVehiculoCallback(veh);
+    }
   });
 
   $('adminDemoSelect')?.addEventListener('change', (e) => {

@@ -227,3 +227,55 @@ test('Enmascaramiento estricto de ?token=*** en URLs WSS', () => {
   assert.equal(masked, 'wss://grua-abraham.duckdns.org/ws/vehiculo/1?token=***&foo=1');
   assert.ok(!masked.includes('secret'));
 });
+
+test('U4: comandos inactivos o restringidos para INVITADO se bloquean en REAL, nunca en DEMO y nunca DETENER (12)', async () => {
+  const motion = createTwinMotionEngine();
+  const restCalls = [];
+  const sync = createTwinSync({
+    motionEngine: motion,
+    sendRestMovement: async (payload) => {
+      restCalls.push(payload);
+      return { ok: true, status: 201, data: { id_historial: 801 } };
+    },
+  });
+
+  sync.setCatalog([
+    { id_comando: 1, codigo_fisico: 1, nombre: 'AVANZAR', activo: 0, permitido_invitado: 1 },
+    { id_comando: 5, codigo_fisico: 5, nombre: 'ALZAR_PALA', activo: 1, permitido_invitado: 0 },
+    { id_comando: 12, codigo_fisico: 12, nombre: 'DETENER', activo: 0, permitido_invitado: 0 },
+  ]);
+
+  // En DEMO todos los comandos permanecen siempre libres (0 REST)
+  assert.equal(sync.isCommandAllowed(1, { role: 'USUARIO' }).allowed, true);
+  assert.equal(sync.isCommandAllowed(5, { role: 'INVITADO' }).allowed, true);
+  const demoRes = await sync.requestCommand(1, { role: 'USUARIO' });
+  assert.equal(demoRes.ok, true);
+  assert.equal(demoRes.restCalled, false);
+  assert.equal(restCalls.length, 0);
+
+  // En REAL armado: comando inactivo bloqueado localmente (0 REST)
+  sync.setConnectivity({ authenticated: true, apiOnline: true, wsConnected: true });
+  sync.setMode(TWIN_MODES.REAL);
+  sync.setArmed(true);
+
+  const blockedAdmin = await sync.requestCommand(1, { role: 'USUARIO' });
+  assert.equal(blockedAdmin.ok, false);
+  assert.equal(blockedAdmin.reason, 'COMANDO_INACTIVO');
+  assert.equal(blockedAdmin.restCalled, false);
+  assert.equal(restCalls.length, 0);
+
+  // En REAL armado como INVITADO: comando con permitido_invitado=0 bloqueado localmente
+  const blockedGuest = await sync.requestCommand(5, { role: 'INVITADO' });
+  assert.equal(blockedGuest.ok, false);
+  assert.equal(blockedGuest.reason, 'GUEST_RESTRICTED');
+  assert.equal(blockedGuest.restCalled, false);
+  assert.equal(restCalls.length, 0);
+
+  // DETENER (12) JAMÁS se bloquea aunque el catálogo viniera con activo: 0
+  assert.equal(sync.isCommandAllowed(12, { role: 'INVITADO' }).allowed, true);
+  const stopRes = await sync.requestCommand(12, { role: 'INVITADO' });
+  assert.equal(stopRes.ok, true);
+  assert.equal(stopRes.restCalled, true);
+  assert.equal(restCalls.length, 1);
+  assert.equal(restCalls[0].codigoFisico, 12);
+});
